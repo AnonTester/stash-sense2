@@ -61,6 +61,34 @@ class SceneFingerprintMatchAnalyzer(BaseAnalyzer):
                     self.type, cleared,
                 )
 
+        # Collapse any local scene with more than one PENDING match across
+        # endpoints down to just the best-priority endpoint's -- confirmed
+        # live 2026-11-29: endpoint_priority (0.49.0/0.49.1) only ever
+        # controlled sort order and the bulk-accept tiebreak, never whether
+        # a worse endpoint's match got its own separate recommendation row
+        # in the first place (unlike duplicate_scenes/scene_face_match,
+        # this analyzer has no equivalent grouping step in
+        # recommendations_router.py) -- a scene matched on both StashDB and
+        # TPDB produced two independent, both fully-actionable pending
+        # cards (e.g. StashDB rank 0 + TPDB rank 1 for the same scene,
+        # found live as recs 42715/42791 and 42712/42788). Per the user:
+        # a worse-priority endpoint's match should never surface at all
+        # once a better one already covers that scene, period -- not a
+        # quality/confidence judgment, a source-preference one. This is a
+        # pure DB operation over already-created rows (no stash-box calls),
+        # so it runs on every scan including incremental ones -- otherwise
+        # a stale duplicate from before this fix, or from before the better
+        # endpoint had a chance to match (e.g. a transient stash-box
+        # outage), would never get revisited by a future incremental run
+        # that only looks at scenes updated after its own watermark. Runs
+        # after the full-scan clear above so it has nothing to do on a
+        # manual/full run (everything was just wiped) and only matters for
+        # the incremental case it's actually needed for. Dismissed rows are
+        # untouched (status="pending" only below): a user who dismissed the
+        # preferred endpoint's match for a scene must still be able to see/
+        # accept a worse endpoint's match for it.
+        scene_best_rank, surviving_recs_by_scene = self._dedupe_lower_priority_pending_matches(priority_map)
+
         # Load user-configurable thresholds
         min_count = self._get_setting("scene_fp_min_count", 2)
         min_percentage = self._get_setting("scene_fp_min_percentage", 66)
@@ -81,6 +109,7 @@ class SceneFingerprintMatchAnalyzer(BaseAnalyzer):
             processed, created = await self._process_endpoint(
                 endpoint, api_key, endpoint_name, endpoint_priority,
                 incremental, min_count, min_percentage,
+                scene_best_rank, surviving_recs_by_scene,
             )
             total_processed += processed
             total_created += created
@@ -89,6 +118,67 @@ class SceneFingerprintMatchAnalyzer(BaseAnalyzer):
             items_processed=total_processed,
             recommendations_created=total_created,
         )
+
+    def _dedupe_lower_priority_pending_matches(
+        self, priority_map: dict[str, int],
+    ) -> tuple[dict[str, int], dict[str, list[tuple[str, int]]]]:
+        """Collapse existing PENDING scene_fingerprint_match recommendations
+        down to at most one per local scene, deleting every one that isn't
+        from the best-priority (lowest rank) endpoint matching that scene.
+        See the long comment at this method's call site in run() for why
+        this exists and why it's safe to run unconditionally.
+
+        Returns (scene_best_rank, surviving_recs_by_scene):
+        - scene_best_rank: {local_scene_id: best_rank_seen}, so
+          _process_endpoint can carry it forward and keep later (worse)
+          endpoints in *this* run from recreating what was just removed.
+        - surviving_recs_by_scene: {local_scene_id: [(endpoint, rec_id)]}
+          for whatever's left after the collapse above (normally just the
+          one current-best row per scene, if any) -- covers the case this
+          collapse alone can't: an existing row is already the *only* (and
+          therefore "best") pending match for a scene, but a strictly
+          better endpoint matches it fresh later in *this* run (e.g. a
+          stale TPDB row survives because StashDB never had a pending match
+          for that scene at all yet, until this run's own StashDB fetch
+          creates one) -- _process_endpoint uses this to delete that now-
+          superseded survivor at the moment the better one is created.
+        """
+        existing = self.rec_db.get_recommendations(
+            status="pending", type=self.type, limit=100000, offset=0,
+        )
+
+        best_rank_by_scene: dict[str, int] = {}
+        rec_ids_by_scene_endpoint: dict[tuple[str, str], list[int]] = {}
+        for rec in existing:
+            details = rec.details or {}
+            scene_id = str(details.get("local_scene_id") or "")
+            endpoint = details.get("endpoint")
+            if not scene_id or not endpoint:
+                continue
+            rank = priority_map.get(endpoint, 999)
+            rec_ids_by_scene_endpoint.setdefault((scene_id, endpoint), []).append(rec.id)
+            if scene_id not in best_rank_by_scene or rank < best_rank_by_scene[scene_id]:
+                best_rank_by_scene[scene_id] = rank
+
+        removed = 0
+        surviving_recs_by_scene: dict[str, list[tuple[str, int]]] = {}
+        for (scene_id, endpoint), rec_ids in rec_ids_by_scene_endpoint.items():
+            if priority_map.get(endpoint, 999) > best_rank_by_scene.get(scene_id, 999):
+                for rec_id in rec_ids:
+                    self.rec_db.delete_recommendation(rec_id)
+                    removed += 1
+            else:
+                for rec_id in rec_ids:
+                    surviving_recs_by_scene.setdefault(scene_id, []).append((endpoint, rec_id))
+
+        if removed:
+            logger.warning(
+                "[%s] Removed %d pending recommendation(s) superseded by a "
+                "higher-priority stash-box endpoint's match for the same scene",
+                self.type, removed,
+            )
+
+        return best_rank_by_scene, surviving_recs_by_scene
 
     async def _process_endpoint(
         self,
@@ -99,8 +189,23 @@ class SceneFingerprintMatchAnalyzer(BaseAnalyzer):
         incremental: bool,
         min_count: int,
         min_percentage: int,
+        scene_best_rank: dict[str, int],
+        surviving_recs_by_scene: dict[str, list[tuple[str, int]]],
     ) -> tuple[int, int]:
-        """Process one stash-box endpoint. Returns (processed, created)."""
+        """Process one stash-box endpoint. Returns (processed, created).
+
+        scene_best_rank tracks, across every endpoint processed so far in
+        this same run (connections are iterated best-priority-first), the
+        best endpoint_priority rank already covering each local scene --
+        shared/mutated across all _process_endpoint calls in this run so a
+        later (worse) endpoint never creates a recommendation this run just
+        collapsed or already satisfied. surviving_recs_by_scene is the
+        companion structure for the opposite direction: an existing pending
+        row that's still the best *known* match for a scene, until a
+        strictly better endpoint matches it fresh later in this same run --
+        see both structures' own docstring on _dedupe_lower_priority_
+        pending_matches, and run()'s own comment, for why this exists.
+        """
         watermark_key = f"scene_fp_match_{endpoint}"
 
         # Get watermark for incremental mode
@@ -245,6 +350,19 @@ class SceneFingerprintMatchAnalyzer(BaseAnalyzer):
             for i, matches in enumerate(results):
                 item = batch[i]
                 scene = item["scene"]
+                scene_id_str = str(scene["id"])
+
+                # A better-priority endpoint already covers this scene --
+                # either confirmed still-pending from before this call (the
+                # dedupe pass above, or an earlier endpoint this same run),
+                # or an earlier endpoint already created a fresh match for
+                # it a moment ago in this very loop (see the update after
+                # create_recommendation below). Skip this endpoint's match
+                # for it entirely -- see run()'s own comment on why.
+                existing_best = scene_best_rank.get(scene_id_str)
+                if existing_best is not None and existing_best < endpoint_priority:
+                    continue
+
                 local_fps = item["fingerprints"]
                 local_duration = item["duration"]
                 is_ambiguous = len(matches) > 1
@@ -356,6 +474,20 @@ class SceneFingerprintMatchAnalyzer(BaseAnalyzer):
                     )
                     if rec_id:
                         created += 1
+                        current_best = scene_best_rank.get(scene_id_str)
+                        if current_best is not None and endpoint_priority < current_best:
+                            # This endpoint beats whatever previously covered
+                            # this scene -- a surviving existing row from a
+                            # worse endpoint that matched before this one got
+                            # the chance to (see surviving_recs_by_scene's own
+                            # docstring). It's now superseded; remove it.
+                            for old_endpoint, old_rec_id in surviving_recs_by_scene.pop(scene_id_str, []):
+                                if old_endpoint != endpoint:
+                                    self.rec_db.delete_recommendation(old_rec_id)
+                        scene_best_rank[scene_id_str] = (
+                            endpoint_priority if current_best is None
+                            else min(current_best, endpoint_priority)
+                        )
 
             batch_end = min(batch_start + BATCH_SIZE, len(scenes_needing_match))
             logger.warning(

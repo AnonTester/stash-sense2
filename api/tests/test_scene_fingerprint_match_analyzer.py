@@ -18,6 +18,11 @@ def make_mock_db():
     # (empty list when unset) -- run() treats a MagicMock as truthy and
     # tries to enumerate() it, which isn't iterable by default.
     db.get_endpoint_priorities.return_value = []
+    # run()'s cross-endpoint dedupe pass (_dedupe_lower_priority_pending_
+    # matches) unconditionally calls get_recommendations() -- a bare
+    # MagicMock() return value isn't iterable, which would break every
+    # test in this file that doesn't care about pre-existing pending rows.
+    db.get_recommendations.return_value = []
     return db
 
 
@@ -244,8 +249,12 @@ class TestEndpointPriority:
 
     @pytest.mark.asyncio
     async def test_endpoint_priority_recorded_in_details(self):
-        """Each recommendation records its endpoint's priority rank so the
-        recommendations_db.py sort can prefer it over raw confidence ties."""
+        """The one recommendation created for a scene records its winning
+        endpoint's priority rank so the recommendations_db.py sort can
+        prefer it over raw confidence ties. As of 2026-11-29 the worse
+        endpoint no longer gets a recommendation of its own at all for the
+        same scene (see TestCrossEndpointDedup below) -- only the
+        best-priority endpoint's match is created."""
         db = make_mock_db()
         db.get_endpoint_priorities.return_value = [
             "https://theporndb.net/graphql",
@@ -273,13 +282,12 @@ class TestEndpointPriority:
             await analyzer.run(incremental=False)
 
         # TPDB is rank 0 in get_endpoint_priorities, StashDB rank 1 -- despite
-        # StashDB being first in get_stashbox_connections()'s own order.
-        priorities_by_endpoint = {
-            call[1]["details"]["endpoint"]: call[1]["details"]["endpoint_priority"]
-            for call in db.create_recommendation.call_args_list
-        }
-        assert priorities_by_endpoint["https://theporndb.net/graphql"] == 0
-        assert priorities_by_endpoint["https://stashdb.org/graphql"] == 1
+        # StashDB being first in get_stashbox_connections()'s own order. Only
+        # TPDB's match for this scene gets created at all.
+        assert db.create_recommendation.call_count == 1
+        details = db.create_recommendation.call_args[1]["details"]
+        assert details["endpoint"] == "https://theporndb.net/graphql"
+        assert details["endpoint_priority"] == 0
 
     @pytest.mark.asyncio
     async def test_no_priorities_configured_falls_back_to_connection_order(self):
@@ -314,12 +322,97 @@ class TestEndpointPriority:
             analyzer = SceneFingerprintMatchAnalyzer(stash, db)
             await analyzer.run(incremental=False)
 
-        priorities_by_endpoint = {
-            call[1]["details"]["endpoint"]: call[1]["details"]["endpoint_priority"]
-            for call in db.create_recommendation.call_args_list
-        }
-        assert priorities_by_endpoint["https://stashdb.org/graphql"] == 0
-        assert priorities_by_endpoint["https://theporndb.net/graphql"] == 1
+        # StashDB is first in get_stashbox_connections()'s own order (rank 0)
+        # -- only its match for this scene gets created at all.
+        assert db.create_recommendation.call_count == 1
+        details = db.create_recommendation.call_args[1]["details"]
+        assert details["endpoint"] == "https://stashdb.org/graphql"
+        assert details["endpoint_priority"] == 0
+
+    @pytest.mark.asyncio
+    async def test_dedupe_removes_stale_lower_priority_pending_recommendation(self):
+        """The exact bug reported live 2026-11-29: a previous run (e.g.
+        before this fix, or before StashDB had a chance to match) left a
+        pending TPDB recommendation for a scene that StashDB also matches.
+        A fresh run must delete that stale TPDB row even though this run's
+        own StashDB fetch is what supersedes it, not re-process TPDB at
+        all."""
+        from recommendations_db import Recommendation
+
+        db = make_mock_db()
+        stale_tpdb_rec = Recommendation(
+            id=999, type="scene_fingerprint_match", status="pending",
+            target_type="scene", target_id="42|https://theporndb.net/graphql|sb-1",
+            details={
+                "local_scene_id": "42", "endpoint": "https://theporndb.net/graphql",
+                "endpoint_name": "TPDB", "endpoint_priority": 1,
+            },
+            resolution_action=None, resolution_details=None, resolved_at=None,
+            confidence=1.0, source_analysis_id=None,
+            created_at="2026-11-20 00:00:00", updated_at="2026-11-20 00:00:00",
+        )
+        db.get_recommendations.return_value = [stale_tpdb_rec]
+
+        stash = AsyncMock()
+        stash.get_stashbox_connections.return_value = [
+            {"endpoint": "https://stashdb.org/graphql", "api_key": "", "name": "StashDB"},
+            {"endpoint": "https://theporndb.net/graphql", "api_key": "", "name": "TPDB"},
+        ]
+        stash.get_scenes_with_fingerprints.return_value = (
+            [make_scene("42", "My Scene", [{"type": "md5", "value": "abc123"}])], 1,
+        )
+        match = make_stashbox_match("sb-1", "Match", [
+            {"hash": "abc123", "algorithm": "MD5", "duration": 1800, "submissions": 3,
+             "created": "2024-01-01", "updated": "2024-06-01"},
+        ])
+
+        with patch("analyzers.scene_fingerprint_match.StashBoxClient") as MockSBC:
+            mock_sbc = AsyncMock()
+            mock_sbc.find_scenes_by_fingerprints.return_value = [[match]]
+            MockSBC.return_value = mock_sbc
+
+            analyzer = SceneFingerprintMatchAnalyzer(stash, db)
+            await analyzer.run(incremental=True)
+
+        db.delete_recommendation.assert_called_once_with(999)
+        assert db.create_recommendation.call_count == 1
+        details = db.create_recommendation.call_args[1]["details"]
+        assert details["endpoint"] == "https://stashdb.org/graphql"
+
+    @pytest.mark.asyncio
+    async def test_dismissed_lower_priority_match_is_not_affected(self):
+        """A DISMISSED (not pending) lower-priority recommendation must
+        survive the dedupe pass untouched -- a user who dismissed the
+        preferred endpoint's match for a scene must still be able to see/
+        accept a worse endpoint's match for it. get_recommendations(status=
+        "pending", ...) already excludes it; this just documents the
+        contract so a future change to the query filter doesn't silently
+        start deleting dismissed rows too."""
+        db = make_mock_db()
+        db.get_recommendations.return_value = []  # dismissed rows never come back for status="pending"
+
+        stash = AsyncMock()
+        stash.get_stashbox_connections.return_value = [
+            {"endpoint": "https://stashdb.org/graphql", "api_key": "", "name": "StashDB"},
+            {"endpoint": "https://theporndb.net/graphql", "api_key": "", "name": "TPDB"},
+        ]
+        stash.get_scenes_with_fingerprints.return_value = (
+            [make_scene("42", "My Scene", [{"type": "md5", "value": "abc123"}])], 1,
+        )
+        match = make_stashbox_match("sb-1", "Match", [
+            {"hash": "abc123", "algorithm": "MD5", "duration": 1800, "submissions": 3,
+             "created": "2024-01-01", "updated": "2024-06-01"},
+        ])
+
+        with patch("analyzers.scene_fingerprint_match.StashBoxClient") as MockSBC:
+            mock_sbc = AsyncMock()
+            mock_sbc.find_scenes_by_fingerprints.return_value = [[match]]
+            MockSBC.return_value = mock_sbc
+
+            analyzer = SceneFingerprintMatchAnalyzer(stash, db)
+            await analyzer.run(incremental=False)
+
+        db.delete_recommendation.assert_not_called()
 
 
 class TestAcceptAction:

@@ -1,3 +1,10 @@
+## 2026-11-29
+
+### 0.50.1 (sidecar)
+- Fix: Scene Stash-Box Tagger could show a scene matched on both StashDB and TPDB as two separate,
+  independently-acceptable recommendations instead of just the preferred endpoint's. A worse-priority
+  endpoint's match is no longer created or shown once a better-priority endpoint already has one for it.
+
 ## 2026-11-23
 
 ### 0.41.1 (plugin)
