@@ -643,6 +643,55 @@ class StashClientUnified:
         data = await self._execute(query, {"id": scene_id})
         return data.get("findScene")
 
+    async def get_scene_for_funscript(self, scene_id: str) -> Optional[dict]:
+        """Get the one scene shape funscript generation needs: an
+        authenticated HTTP stream URL to read frames from (sceneStreams,
+        not paths.stream -- the latter is a raw, untranscoded passthrough
+        of the original file; a resolution-capped sceneStreams entry (e.g.
+        "MP4 HD (720p)") gets Stash's own hardware-accelerated transcoder
+        to scale it down before it ever reaches this sidecar, which may
+        run on a different host than Stash, so it reads frames over HTTP
+        rather than assuming a shared filesystem. generate_funscript()
+        downscales every frame to 256-512px either way, so there's no
+        quality lost -- only network bandwidth and this sidecar's own
+        decode cost saved, confirmed real on a 4K source. Writing the
+        resulting .funscript back, which DOES need Stash's own filesystem
+        view, is a separate step the caller does through the "Funscript
+        Scene Trigger" plugin's own backend instead, see that plugin's
+        funscript_scene_trigger_backend.py) and whether the scene already
+        has a funscript (Scene.interactive, a derived field Stash computes
+        from a same-basename file found during a scan -- not something a
+        mutation can set directly). Also fetches the file's own known
+        duration: a live-transcoded sceneStreams entry's own
+        CAP_PROP_FRAME_COUNT is unreliable (confirmed live: two separate
+        opens of the same resolution-capped stream reported 126 and 252
+        total frames for a real 2080-second file) -- duration * the
+        (correctly-reported) fps is what generate_funscript() actually
+        uses instead."""
+        query = """
+        query SceneForFunscript($id: ID!) {
+          findScene(id: $id) {
+            id
+            title
+            interactive
+            tags {
+              id
+              name
+            }
+            files {
+              path
+              duration
+            }
+            sceneStreams {
+              url
+              label
+            }
+          }
+        }
+        """
+        data = await self._execute(query, {"id": scene_id})
+        return data.get("findScene")
+
     async def update_scene(self, scene_id: str, **fields) -> dict:
         """Generic scene update via SceneUpdateInput mutation."""
         query = """

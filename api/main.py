@@ -33,6 +33,7 @@ from recommendations_router import router as recommendations_router, init_recomm
 from identification_router import router as identification_router, init_identification_router, update_identification_globals
 from stashbox_router import router as stashbox_router, init_stashbox_router
 from database_health_router import router as database_health_router, init_database_health_router, update_database_health_globals
+from funscript_router import router as funscript_router, init_funscript
 import release_info
 from database_updater import DatabaseUpdater
 from hardware import init_hardware
@@ -306,6 +307,12 @@ async def lifespan(app: FastAPI):
         db_updater=db_updater,
     )
 
+    # Initialize funscript generation router
+    init_funscript(
+        stash_url=STASH_URL,
+        stash_api_key=STASH_API_KEY,
+    )
+
     # Initialize recommendations database
     rec_db_path = data_dir / "stash_sense.db"
     print(f"Initializing recommendations database at {rec_db_path}...")
@@ -451,7 +458,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="Stash Sense API",
     description="Face recognition and recommendations engine for Stash",
-    version="0.49.1",
+    version="0.50.0",
     lifespan=lifespan,
 )
 
@@ -496,6 +503,7 @@ app.include_router(recommendations_router)
 app.include_router(settings_router)
 app.include_router(queue_router)
 app.include_router(model_router)
+app.include_router(funscript_router)
 
 
 if __name__ == "__main__":

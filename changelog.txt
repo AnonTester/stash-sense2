@@ -1,5 +1,10 @@
 ## 2026-11-22
 
+### 0.50.0 (sidecar)
+- Feature: new `POST /funscript/generate` / `GET /funscript/status/{task_id}` endpoints generate a
+  funscript for one scene via optical-flow motion analysis. One generation at a time; not yet wired
+  into scheduled/bulk Operations tasks.
+
 ### 0.41.0 (plugin)
 - Feature: a performer/scene image that fails to load now falls back to a generic placeholder icon instead
   of a blank area, everywhere one is shown across the plugin.
