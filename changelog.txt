@@ -1,12 +1,8 @@
 ## 2026-11-22
 
 ### 0.41.0 (plugin)
-- Feature: every performer headshot and scene cover image that might not load (most commonly an external
-  stash-box/catalogue source photo whose site/CDN is down, blocked, or gone) now falls back to a generic
-  placeholder icon (the same fa-user / fa-circle-play glyphs Stash's own sidebar uses) instead of leaving a
-  blank area -- applied everywhere a performer or scene image is rendered across the plugin (match
-  candidates, duplicate-performer/scene comparisons, Upstream Changes, Scene Stash-Box Tagger, conflict
-  resolution), not just one spot.
+- Feature: a performer/scene image that fails to load now falls back to a generic placeholder icon instead
+  of a blank area, everywhere one is shown across the plugin.
 
 ### 0.40.2 (plugin)
 - Fix: the Scene Stash-Box Tagger list card's match-percentage color only showed green at a strict 100% --
@@ -14,33 +10,22 @@
   0.49.1) showed yellow even though it's a correct match. Green now starts at >=99%.
 
 ### 0.49.1 (sidecar)
-- Fix: the endpoint-priority fix below (0.49.0) only worked when the stash-sense2-specific endpoint-priority
-  setting was explicitly configured -- with no explicit setting (this deployment's own actual state), every
-  endpoint fell back to the same flat rank and the fix did nothing. Now falls back to the stash-box
-  connections' own natural order (Stash's Settings > Stash-boxes list order) when no explicit priority is set.
+- Fix: the endpoint-priority fix below (0.49.0) only worked when stash-sense2's own priority setting was
+  explicitly configured. Now falls back to the stash-box connections' own natural order when it isn't.
 
 ### 0.40.1 (plugin)
-- Fix: the Scene Stash-Box Tagger detail view showed the matched scene's raw `duration` field as "the
-  stash-box duration" -- that field can be stale/wrong for a scene with more than one submitted cut, and
-  isn't what the duration-mismatch check is actually computed against. Now shows the scene's typical
-  (most-submitted) duration instead, with its fingerprint-submission count, matching what's actually scored.
+- Fix: the Scene Stash-Box Tagger detail view showed a stash-box scene's raw (sometimes stale) duration.
+  Now shows its typical (most-submitted) duration with its fingerprint-submission count instead.
 
 ### 0.49.0 (sidecar)
-- Fix: Scene Stash-Box Tagger now respects the configured endpoint priority (Settings' endpoint-priority
-  order, already used by every upstream_* sync) when more than one stash-box endpoint matches the same
-  local scene -- previously the tie between two equally high-confidence candidates was broken by scan
-  processing order (created_at), not the user's preference, so a lower-priority endpoint's match could win
-  both display order and the "Accept All" bulk action over the preferred one.
-- Feature: accepting a Scene Stash-Box Tagger match now also pulls the rest of the matched scene's metadata
-  (title/date/studio/performers/tags) onto the local scene, reusing the same diff/apply pipeline Upstream
-  Scene Changes already uses -- previously accept only linked the stash_id, leaving the user to immediately
-  re-scrape the same scene by hand to get anything else. Respects the existing upstream-scene performer
-  gender filters automatically (same underlying pipeline). An ambiguous added performer leaves the stash_id
-  link in place but skips the metadata apply, surfaced for manual resolution via Upstream Scene Changes.
-- Feature: a fingerprint hash match is no longer treated as unconditional 100% confidence when the matched
-  stash-box scene's dominant (most-submitted) duration disagrees significantly with the local file's
-  duration -- confidence is now scaled down by the relative gap, and the match is no longer flagged
-  high-confidence once that gap crosses ~10%, regardless of how many fingerprints matched.
+- Fix: Scene Stash-Box Tagger now respects the configured endpoint priority when more than one stash-box
+  endpoint matches the same scene, instead of a tie being broken by scan order and letting a lower-priority
+  endpoint's match win display and "Accept All" over the preferred one.
+- Feature: accepting a Scene Stash-Box Tagger match now also pulls the matched scene's title/date/studio/
+  performers/tags onto the local scene, instead of only linking the stash_id. An ambiguous added performer
+  leaves the link in place but skips the metadata apply, surfaced via Upstream Scene Changes.
+- Feature: a fingerprint match's confidence is now scaled down (and high-confidence withheld past ~10%)
+  when the matched scene's dominant duration disagrees significantly with the local file's.
 
 ### 0.40.0 (plugin)
 - Fix: long, unbroken (dot/underscore-separated, filename-style) scene titles on the Scene Stash-Box Tagger
@@ -59,11 +44,8 @@
 ## 2026-11-09
 
 ### 0.39.7 (plugin)
-- Feature: added a project logo. It's now shown next to the "Stash Sense 2" title/subtitle in the
-  Recommendations page header (both clickable together, back to the plugin's main page, same as the
-  title-only link before), used as the browser tab favicon and the Android/iOS "Add to Home Screen" icon
-  while on the plugin's own page (restored to Stash's own icon on leaving), and shown at the top of the
-  project README on GitHub.
+- Feature: added a project logo -- shown in the Recommendations page header, the browser tab favicon/
+  home-screen icon while on the plugin's page, and at the top of the GitHub README.
 - Feature: "Plugin vX.Y.Z" and "Sidecar vX.Y.Z" in the header status pill are now links to each component's
   own GitHub page -- the plugin to its listing in stash-plugin-repo (where it's actually distributed from),
   the sidecar to this repo (where its source and tagged releases live).
@@ -73,10 +55,8 @@
 ### 0.39.6 (plugin)
 - Fix: shortened the connection-status label from "Connected"/"Disconnected" to "Online"/"Offline" --
   shorter text was the last bit of slack needed to stop the mobile header pill from wrapping awkwardly.
-- Fix: the mobile page-tab fix in 0.39.5 split the bar into 3 even thirds, which over-shrunk
-  "Recommendations" (the longest of the 3 labels) and truncated it with an ellipsis even though all 3
-  labels' own natural widths already fit a phone viewport combined. Tabs now size to their own label first
-  and only shrink, proportionally, if they truly don't fit.
+- Fix: the mobile page-tab fix in 0.39.5 over-shrunk "Recommendations" even though all 3 tab labels
+  already fit combined. Tabs now size to their own label first and only shrink if they truly don't fit.
 
 ## 2026-11-08
 
@@ -84,57 +64,41 @@
 - Fix: on mobile, the status pill in the app header (plugin/sidecar version text, changelog button, status
   dot+label) stayed on one unwrapped line that was wider than the viewport, overflowing it instead of
   wrapping -- it now wraps onto multiple lines and fills the available width.
-- Fix: on mobile, the 3 page-level tabs (Recommendations / Operations / Settings) were each sized to their
-  own label and only fit by scrolling the tab bar horizontally with no visible scroll affordance, cutting
-  Settings off the edge. The tabs now split the bar evenly and truncate their own label with an ellipsis if
-  one still doesn't fit its share, so the bar itself never needs to scroll.
+- Fix: on mobile, the 3 page-level tabs only fit by scrolling horizontally, cutting Settings off the edge.
+  They now split the bar evenly and ellipsis-truncate instead, so the bar never needs to scroll.
 
 ## 2026-11-08
 
 ### 0.39.4 (plugin)
-- Fix: on mobile, the Recommendations page was double-indented -- the Settings and Operations tabs added
-  their own 12px of left/right padding on top of the page's own mobile gutter, instead of relying on it like
-  they already do on desktop. This pushed the Settings tab wide enough to need horizontal scrolling and made
-  the header above it look off-center against the tabs' content. The inner tabs no longer add their own
-  horizontal padding on mobile, and the page's own mobile gutter is roughly half its desktop size, matching
-  Stash's own mobile content margins more closely.
+- Fix: on mobile, the Recommendations page was double-indented against the Settings/Operations tabs' own
+  padding, pushing Settings into horizontal scroll. The tabs no longer add their own mobile padding, and
+  the page's own gutter is roughly half its desktop size.
 
 ## 2026-11-08
 
 ### 0.39.3 (plugin)
-- Fix: a duplicate_scenes or duplicate_scene_files recommendation removed server-side as stale (see sidecar
-  0.48.2) showed a warning toast but stayed on the page until a manual refresh. The toast-vs-card-removal
-  check matched the exact old wording of that removal reason; it now matches the stable "recommendation
-  removed because" prefix every prune reason shares, so the card is pulled from the list immediately
-  regardless of which specific reason triggered it -- and stays correct if that wording changes again.
+- Fix: a recommendation removed server-side as stale showed a warning toast but stayed on the page until
+  refresh. The removal check now matches any prune reason, not one specific wording, so it's pulled at once.
 
 ## 2026-11-08
 
 ### 0.48.2 (sidecar)
-- Fix: opening a duplicate_scenes or duplicate_scene_files recommendation now checks that every file it
-  refers to is still actually on the scene, not just that the scene itself still exists. A file (or a whole
-  scene, in the duplicate_scenes case) that was deleted outside this tool since the recommendation was made
-  no longer surfaces as if it were still an actionable duplicate -- it is pruned the same way a fully missing
-  scene already was.
-- Fix: deleting duplicate scene files, deleting a matched scene, or deleting a grouped source scene now all
-  re-check the live file list immediately before the destructive call and refuse with a clear reason if the
-  scene you are keeping has since lost its own files -- this is the exact situation that could otherwise
-  delete the only remaining copy of a video while believing a duplicate was being removed.
+- Fix: a duplicate_scenes/duplicate_scene_files recommendation now checks that every file it refers to is
+  still actually on the scene, not just that the scene exists -- a since-deleted file no longer surfaces
+  as if it were still an actionable duplicate.
+- Fix: deleting duplicate scene files/scenes now re-checks the live file list immediately before the
+  destructive call, refusing if the scene being kept has since lost its own files.
 
 ### 0.39.2 (plugin)
 - Fix: merging duplicate performers could show "Failed: Recommendation not found" even though the merge
-  itself had already succeeded. Merging destroys the source performer, which fires Stash's own destroy hook
-  and cleans up every recommendation that referenced it -- including the one this merge was about to mark
-  resolved -- often before that follow-up call lands. That race is now tolerated the same way an equivalent
-  one already was elsewhere in this same flow.
+  had already succeeded (Stash's own destroy hook cleans up the recommendation first); that race is now
+  tolerated.
 
 ## 2026-11-08
 
 ### 0.39.1 (plugin)
-- Fix: Operations tab action buttons (Quick Actions, Stop/Cancel/Retry, Clear History) could fire a duplicate
-  request if clicked again while the first was still in flight. The panel rebuilds its buttons on every poll
-  tick (every 3 s) and on returning to the tab; that rebuild was resetting a button back to its normal enabled
-  state even while its own request hadn't finished yet, letting a second click slip through.
+- Fix: Operations tab action buttons could fire a duplicate request if clicked again while the first was
+  still in flight -- the panel's own poll-tick rebuild was resetting the button to enabled too early.
 
 ## 2026-10-20
 
@@ -175,11 +139,9 @@
   performers.
 
 ### 0.47.4 (sidecar)
-- Fix: dismissed duplicate scenes no longer come back after a database update. A dismissal says "these scenes do not
-  match", but only the pairs that were on screen were remembered; a pair that had scored just under the threshold was
-  not, and surfaced as new once better performer identification lifted its score. Dismissing a group, several selected
-  groups, or "Dismiss All" now also covers every other pair among those scenes. Face-match recommendations are
-  unchanged.
+- Fix: dismissed duplicate scenes no longer come back after a database update -- only the pairs on screen
+  at dismiss time were remembered, so one scoring just under threshold could resurface later. Dismissing a
+  group now covers every pair among those scenes. Face-match recommendations are unaffected.
 - One-time repair for earlier dismissals: `python backfill_duplicate_scene_dismissals.py [--apply]` (run from `api/`).
 
 ## 2026-10-09
@@ -322,31 +284,17 @@
 ## 2026-09-30
 
 ### 0.39.3 (sidecar)
-- Fix: matched_embedding_index leaked a local performer's own Stash id
-  as if it were a main-database embedding_index whenever a live match
-  came from the local performer index -- its own docstring says this
-  should be None for a local match (no such index exists there).
-  Confirmed live: local performer id 512 displayed as
-  "matched_embedding_index: 512", which actually pointed at an unrelated
-  main-database performer's face 512 when looked up.
+- Fix: matched_embedding_index leaked a local performer's own Stash id as if it were a main-database
+  index for a local match, pointing at an unrelated performer's face when looked up.
 
 ### 0.39.2 (sidecar)
-- Fix: Face Recommendations' scan never refreshed an already-existing
-  recommendation's stored details (pending, resolved or dismissed alike
-  -- create_recommendation()'s own uniqueness has no status component),
-  so a rescan only ever picked up genuinely brand-new candidates.
-  Confirmed live: running a full scan specifically to backfill
-  top_timestamp_boxes only refreshed a handful of scenes, not the bulk
-  of already-recommended ones. Now refreshes a still-pending target's
-  details on every rescan; an already-resolved/dismissed one is
-  untouched, a human decision already stands.
+- Fix: Face Recommendations' scan never refreshed an already-existing recommendation's stored details, so
+  a rescan only picked up brand-new candidates. Now refreshes a still-pending target's details every
+  rescan; an already-resolved/dismissed one is left alone.
 
 ### 0.39.1 (sidecar)
-- Fix: top_timestamp_boxes (0.39.0) silently failed to persist -- a
-  FaceBox Pydantic instance isn't JSON-serializable, so the save raised
-  and was swallowed, leaving an already-cached recommendation's jump
-  buttons with no bbox overlay no matter how many times it was
-  rematched. Convert to a plain dict before writing.
+- Fix: top_timestamp_boxes (0.39.0) silently failed to persist (a non-JSON-serializable object), leaving
+  jump buttons with no bbox overlay. Now converted to a plain dict before writing.
 
 ### 0.29.0 (plugin)
 - Feature: Face Recommendations' jump-to-frame buttons now draw the
@@ -355,12 +303,8 @@
   instead of also starting playback.
 
 ### 0.39.0 (sidecar)
-- Feature: scene identification now resolves a matched face's own bbox
-  alongside each jump-to-frame timestamp (top_timestamp_boxes), for the
-  plugin's new frame overlay. Only for a real extracted video frame with
-  no in-plane rotation correction applied -- sprite-tile and rotated
-  detections have no recoverable video-native coordinates and are
-  omitted rather than drawn wrong.
+- Feature: scene identification now resolves a matched face's own bbox alongside each jump-to-frame
+  timestamp, for the plugin's frame overlay -- only for frames with no rotation correction applied.
 
 ## 2026-09-28
 
@@ -392,19 +336,12 @@
   own "Open in Stash ↗"), not a plain text link.
 
 ### 0.36.0 (sidecar)
-- Feature: when a matched candidate's linked group has a stash-box entry
-  that wasn't independently found (e.g. only a pornbox record matched,
-  but it's linked to a StashDB entry for the same person), that entry is
-  now shown instead -- avoids creating a duplicate performer in Stash
-  when the linked stash-box entry may already exist there, or get added
-  separately later.
+- Feature: when a matched candidate's linked group has a stash-box entry that wasn't independently found,
+  that entry is now shown instead -- avoids creating a duplicate performer that may already exist there.
 
 ### 0.35.10 (sidecar)
-- Fix: a linked local performer + catalogue entry (e.g. babepedia) now
-  always displays as the local performer, not whichever side happened to
-  score better -- an already-existing local performer needs no import.
-  Fixed in both the single-face and scene-wide (Face Recommendations,
-  bulk/cached Identify) matching paths.
+- Fix: a linked local performer + catalogue entry (e.g. babepedia) now always displays as the local
+  performer, not whichever side scored better -- fixed in both single-face and scene-wide matching.
 
 ## 2026-09-27
 
@@ -434,10 +371,8 @@
   the original kept visible as "aka ..." and used as an alias on create.
 
 ### 0.35.5 (sidecar)
-- Fix: a local performer and its own catalogue-sourced entry (e.g.
-  babepedia) no longer show as two separate Face Recommendations/Identify
-  candidates when the local performer's URL matches the catalogue profile
-  exactly but has no stash-box link to catch it otherwise.
+- Fix: a local performer and its own catalogue-sourced entry no longer show as two separate candidates
+  when the local performer's URL matches the catalogue profile but has no stash-box link.
 
 ### 0.35.4 (sidecar) / 0.28.3 (plugin)
 - Identify matches and Face Recommendations candidates now also expose their
@@ -511,10 +446,8 @@
   of a naive transitive union, avoiding both under- and over-merging.
 
 ### 0.34.4 (sidecar)
-- Fix: a local-index match and the main database's own StashDB entry for the
-  same real person still showed as two separate "persons" -- scene-level
-  cross-frame tallying now resolves a local match's linked stashdb_id first,
-  same as the single-face candidate list already did.
+- Fix: a local-index match and the main database's StashDB entry for the same person showed as two
+  separate "persons" -- scene-level tallying now resolves the local match's linked stashdb_id first.
 
 ### 0.34.3 (sidecar)
 - Fix: 0.34.2's endpoint-priority display pick had no effect when no custom
@@ -522,17 +455,12 @@
   order for unranked endpoints, matching the Settings UI's own fallback.
 
 ### 0.34.2 (sidecar)
-- Fix: a merged linked group with multiple candidate records could show a
-  catalogue source (e.g. pornbox) outranking the same person's stashdb.org
-  record. Now prefers configured endpoint priority, falling back to match
-  score only when no candidate has a priority endpoint.
+- Fix: a merged linked group could show a catalogue source outranking the same person's stashdb.org
+  record. Now prefers configured endpoint priority, falling back to match score only when none applies.
 
 ### 0.34.1 (sidecar)
-- Fix: two face clusters matching data-gen-linked records of the same real
-  person showed as two separate low-frame "persons" instead of one --
-  scene-level tallying (frequency/aggregate/cluster-merge/hybrid) now
-  canonicalizes through performer_link_index like single-face matching
-  already did.
+- Fix: two face clusters matching data-gen-linked records of the same person showed as two separate
+  low-frame "persons" -- scene-level tallying now canonicalizes through performer_link_index too.
 
 ### 0.26.1 (plugin)
 - Fix: face-match thumbnails were center-cropping tall portrait photos,
@@ -576,10 +504,8 @@
 ## 2026-09-09
 
 ### 0.33.0 (sidecar)
-- Improvement: face delta rows now apply upsert-safe (update in place, not
-  insert-only), since deltas can now correct an already-published face's
-  gender/age/vector, not just add new ones. Requires this version or newer
-  to apply such a delta (older sidecars fall back to a full download).
+- Improvement: face delta rows now apply upsert-safe (update in place), since deltas can now correct an
+  already-published face's gender/age/vector, not just add new ones.
 - The separate face_field_updates delta path is removed, superseded by the
   upsert-safe handling above.
 
@@ -594,10 +520,8 @@
   the cumulative angle.
 
 ### 0.32.1 (sidecar) / 0.24.1 (plugin)
-- Fix: accepting a Scene Stash-Box Tagger match could leave a sibling
-  candidate for the same scene stuck showing pending (server-side
-  auto-dismissed, but not reflected in the plugin's list cache). The accept
-  endpoint now also returns auto-dismissed ids for the plugin to purge.
+- Fix: accepting a Scene Stash-Box Tagger match could leave a sibling candidate for the same scene stuck
+  showing pending client-side even though the server had auto-dismissed it.
 
 ## 2026-09-06
 
@@ -619,17 +543,12 @@
   started_at instead of created_at.
 
 ### 0.31.1 (sidecar only)
-- Fix: 0.31.0's id-collision repair only moved a clobbered performer's own
-  metadata back, not a face that had been silently fused onto the same row.
-  Delta.db can now carry a face_owner_repair table to reassign such faces to
-  their true owner (needs data-gen's min-sidecar-version 0.31.1 release).
+- Fix: 0.31.0's id-collision repair only moved a clobbered performer's own metadata back, not a face
+  silently fused onto the same row -- delta.db can now reassign such faces to their true owner.
 
 ### 0.31.0 (sidecar only)
-- Fix: a locally-autoincremented stashbox performer id could collide with a
-  server-assigned catalogue performer id, silently overwriting the
-  stashbox performer's data. Stashbox deltas now carry the server's
-  permanent id, and every id-targeted write relocates a colliding occupant
-  first instead of overwriting it.
+- Fix: a locally-autoincremented stashbox performer id could collide with a server-assigned catalogue id,
+  silently overwriting data. Stashbox deltas now carry the server's permanent id to prevent this.
 
 ### 0.23.1 (plugin only)
 - Fix: accepting/resolving a recommendation from its detail view often left
@@ -639,10 +558,8 @@
 ## 2026-09-05
 
 ### 0.30.0 (sidecar only)
-- Feature: face matches now collapse a data-gen-detected "same person,
-  different unlinked identity" group to a single candidate, preferring the
-  member with the highest-priority stash-box source over a marginally
-  closer catalogue match -- avoids creating duplicate performers on Accept.
+- Feature: face matches now collapse a data-gen-detected "same person, different identity" group to one
+  candidate, preferring the highest-priority stash-box source -- avoids duplicate performers on Accept.
 
 ## 2026-09-03
 
@@ -652,10 +569,8 @@
   misidentified non-face object, not the real subject.
 
 ### 0.28.0 (sidecar only)
-- Fix: accepting a Face Recommendations match whose local performer had
-  already been deleted/merged in Stash crashed with an unhandled 500. Now
-  validates each performer id first: a stale one is dismissed (with its
-  scene rematched) instead of crashing the request.
+- Fix: accepting a Face Recommendations match whose local performer was already deleted/merged crashed
+  with a 500 -- a stale performer id is now dismissed and its scene rematched instead.
 
 ### 0.23.0 (plugin only)
 - Fix: the Face Recommendations accept button showed "Accepted!" even when
@@ -665,10 +580,8 @@
 ## 2026-09-02
 
 ### 0.27.0 (sidecar only)
-- Fix: face detection now corrects for in-plane rotation ("roll") -- a
-  photo/frame that's genuinely sideways or upside-down degraded recognition
-  badly past ~60-90 degrees despite high detector confidence. Iterates
-  rotate+re-detect up to 3 times until roll converges near zero.
+- Fix: face detection now corrects for in-plane rotation ("roll") -- a badly rotated photo/frame degraded
+  recognition despite high detector confidence; now iterates rotate+re-detect until roll converges.
 
 ### 0.22.0 (plugin only)
 - Fix: "Select to identify" now pads the user's drawn selection by 40% on
@@ -717,10 +630,8 @@
   button to Undismiss in place instead of just removing it.
 
 ### 0.20.3 (plugin only)
-- Fix: in a scene_face_match detail view, every person after the first
-  showed "Undismiss" regardless of actually being pending -- a map()
-  callback was leaking the array index into a boolean parameter. Confirmed
-  live.
+- Fix: in a scene_face_match detail view, every person after the first showed "Undismiss" regardless of
+  actual status -- a map() callback was leaking the array index into a boolean parameter.
 
 ### 0.20.2 (plugin only)
 - Fix: a dismissed candidate in "Show Dismissed" could render pre-selected
@@ -730,10 +641,8 @@
   Selected/Reject All instead of below.
 
 ### 0.25.0 (sidecar) / 0.20.1 (plugin)
-- Fix: any local performer sync forced a full unload+reload of the entire
-  face recognition resource group, independent of the Idle Unload Timeout
-  setting. New reload_local_performer_index() refreshes just the local
-  index in place.
+- Fix: any local performer sync forced a full unload+reload of the whole face recognition resource group
+  -- a new function now refreshes just the local index in place.
 - Fix: the live single-frame identify view could show "Add to Scene" for a
   performer already tagged on the scene.
 - Fix: live identify views showed a noisy "No match found" card for every
@@ -757,10 +666,8 @@
   disable sprite-tile detection for background scans.
 
 ### 0.22.0 (sidecar) / 0.19.0 (plugin)
-- Fix: accepting a match could silently link the wrong performer whenever a
-  name/alias matched an unrelated existing local performer -- name/alias
-  alone is no longer sufficient evidence; anything besides a real stash_id
-  or URL match now blocks and prompts via a new card picker.
+- Fix: accepting a match could silently link the wrong performer on a name/alias collision alone -- now
+  requires a real stash_id/URL match, else it blocks and prompts via a card picker.
 - Add: linking/creating from the new confirmation flow now writes the
   stash_id/URL onto the performer so future scenes resolve automatically.
 - Add: performer creation from the flow now handles catalogue-sourced
@@ -799,19 +706,15 @@
 ## 2026-08-28
 
 ### 0.21.1 (sidecar only)
-- Fix: a live /identify request running concurrently with a GPU batch job
-  could hang or crash (real ROCm/MIOpen failures) -- live endpoints
-  bypassed the job queue's GPU concurrency limit entirely. Added a
-  process-wide lock around actual GPU inference calls.
+- Fix: a live /identify request running alongside a GPU batch job could hang or crash -- live endpoints
+  bypassed the job queue's GPU concurrency limit. Added a process-wide lock around GPU inference.
 - Fix: a face-detection worker thread that raised died silently, leaving
   its frame's result as None forever and corrupting a later, unrelated-
   looking crash. Now captured and re-raised.
 
 ### 0.21.0 (sidecar) / 0.18.0 (plugin)
-- Fix: "Fingerprint Missing" and "Refresh Outdated" were the same job type
-  with scope hidden inside its resumption cursor, so the UI's busy state
-  and Quick Action were ambiguous about which scope would run. Split into
-  two real, independently-tracked job types.
+- Fix: "Fingerprint Missing" and "Refresh Outdated" were the same job type with scope hidden in its
+  resumption cursor, leaving the UI ambiguous about which would run. Split into two real job types.
 
 ### 0.20.0 (sidecar) / 0.17.0 (plugin)
 - Feature: "Identify full video" now checks for a stored Face
@@ -821,16 +724,12 @@
   (e.g. after tagging a performer or a database update).
 
 ### 0.19.0 (sidecar) / 0.16.3 (plugin)
-- Feature: Face Recommendations (renamed from Scene Face Matches) no
-  longer re-runs detect+embed+match itself -- it reads Face
-  Identification's stored data, with a small on-demand sprite top-up only
-  for scenes still missing sprite coverage.
+- Feature: Face Recommendations (renamed from Scene Face Matches) no longer re-runs detect+embed+match
+  itself -- it reads Face Identification's stored data, with a small on-demand sprite top-up only.
 
 ### 0.18.0 (sidecar only)
-- Feature: scene identification now stores the full per-person candidate
-  match list, not just the best match, in a new scene_fingerprint_matches
-  table -- first step toward one shared source of truth for both
-  recommendations and the live Identify button.
+- Feature: scene identification now stores the full per-person candidate match list, not just the best
+  match, in a new table -- first step toward one shared source of truth for recommendations and Identify.
 - Feature: Face Identification (renamed from Fingerprint Generation) now
   runs with hybrid matching, sprite tiles, and top_k=5 by default, matching
   what the live Identify button already used.
@@ -848,10 +747,8 @@
   means the database is stale, not this scene's own fingerprint.
 
 ### 0.17.0 (sidecar) / 0.16.0 (plugin)
-- Feature: scene fingerprinting now actually uses its cached-signal fast
-  path -- a performer-database bump no longer requires redoing full
-  detection/embedding for every scene, only cheap re-matching. Restored the
-  disabled cache write path from the old dual-model era (schema v14).
+- Feature: scene fingerprinting now actually uses its cached-signal fast path -- a performer-database
+  bump no longer requires full re-detection/embedding, only cheap re-matching.
 - Feature: "Fingerprint Missing" and "Refresh Outdated" are now separate,
   explicit, cursor-respected actions instead of one button that silently
   reprocessed the whole library on every database bump.
@@ -871,10 +768,8 @@
   work across a small pool of warm embedding-generator instances.
 - Feature: face recognition now loads in the background right after
   startup instead of lazily on the first request.
-- Feature: FFMPEG_HWACCEL=vaapi is now a per-scene decision (>=4K only),
-  not global -- mixing VAAPI decode with ROCm compute destabilized the
-  sidecar; >=4K scenes are also now decoded in small batches to keep the
-  two off the GPU at the same moment.
+- Feature: FFMPEG_HWACCEL=vaapi is now a per-scene decision (>=4K only), not global -- mixing VAAPI decode
+  with ROCm compute destabilized the sidecar.
 - Feature: recommendations referencing a deleted/merged scene, performer,
   studio, or tag are now cleaned up automatically via new destroy hooks.
 - Fix: the AMD ROCm HSA_OVERRIDE_GFX_VERSION guidance was wrong for
@@ -891,25 +786,19 @@
 - Fix: performer names with HTML entities (e.g. "Ellie &amp;lt;3") showed
   the raw entity text instead of the decoded character -- fixed at the
   crawl source, both export paths, and backfilled onto already-cached data.
-- Fix: the scene-face-match video preview had no fallback source, so any
-  scene with a codec the browser can't decode natively failed to play even
-  though Stash's own player handled it fine. Now builds multiple <source>
-  candidates the same way Stash's player does.
+- Fix: the scene-face-match video preview had no fallback source, so a codec the browser can't decode
+  natively failed to play even though Stash's own player handled it fine.
 
 ### 0.15.0 (sidecar only)
 - Feature: minimum-sidecar-version compatibility gate for database
   updates -- a release embeds a min-sidecar-version marker, and an update
   is rejected server-side if the running sidecar is below it.
-- Feature: soft steep-angle confidence penalty for face matching -- a
-  reference photo shot from a steep angle no longer causes inflated
-  false-positive matches. Scales from no penalty at 45 degrees down to
-  0.5x confidence at a full 90-degree profile.
+- Feature: soft steep-angle confidence penalty for face matching -- a reference photo shot from a steep
+  angle no longer causes inflated false positives, scaling down to 0.5x at a full 90-degree profile.
 
 ### 0.14.22 (sidecar only)
-- Feature: soft gender-mismatch confidence penalty -- when the query
-  face's predicted gender and a candidate's known/inferred gender
-  confidently disagree, that candidate's confidence is multiplied down
-  (never excluded outright).
+- Feature: soft gender-mismatch confidence penalty -- a candidate whose known/inferred gender confidently
+  disagrees with the query face's predicted gender is scored down, never excluded outright.
 
 ### 0.14.21 (plugin only)
 - Fix: the "Add as..." search modal showed a broken image for every result
@@ -917,31 +806,22 @@
   browser's. Now stripped to a relative path.
 
 ### 0.14.21 (sidecar only)
-- Fix: the Scene Face Matches full-scan loop only refreshed the face
-  recognition model once before the loop, not per-scene -- a scan crossing
-  the idle-unload timeout silently failed most of its remaining scenes
-  (72% failed on a real 1144-scene run). Now re-checked every scene.
+- Fix: the Scene Face Matches full-scan loop only refreshed the face recognition model once before the
+  loop, not per-scene, silently failing most scenes once the idle-unload timeout was crossed mid-scan.
 
 ### 0.14.20 (sidecar only)
-- Fix: the recommendation list's pre-selected "best match" pick could still
-  show elsewhere in sort order than first, since ranking wasn't aware of
-  which candidate was actually pre-selected. Now always sorts the
-  pre-selected candidate first.
+- Fix: the recommendation list's pre-selected "best match" could show elsewhere in sort order -- it now
+  always sorts the pre-selected candidate first.
 
 ### 0.14.19 (sidecar only)
-- Fix: aggregate_matches (Scene Face Matches' matching_mode="cluster")
-  still selected the "best" match using an old averaged score even after
-  display switched to best-frame distance -- selection, display, and sort
-  order now all use the same formula.
+- Fix: aggregate_matches selected the "best" match using an old averaged score even after display
+  switched to best-frame distance -- selection, display, and sort order now all use the same formula.
 
 ### 0.14.18 (sidecar only)
-- Fix: deleting a scene_face_match group only pruned the clicked
-  representative row, leaving sibling rows pending so the group reappeared
-  on next load. Fixed with a whole-group prune.
-- Fix: scene face-match identification displayed a cluster's *average*
-  frame distance instead of the *best* frame's, which had actually decided
-  the match -- a correct match with many tracked frames could show 0%
-  confidence. Now shows the best frame's own distance.
+- Fix: deleting a scene_face_match group only pruned the clicked representative row, leaving sibling rows
+  pending so the group reappeared on next load. Fixed with a whole-group prune.
+- Fix: scene face-match identification displayed a cluster's average frame distance instead of the best
+  frame's, which had actually decided the match -- now shows the best frame's own distance.
 
 ### 0.14.17 (sidecar only)
 - Feature: the sidecar now self-checks GitHub hourly for the latest
@@ -977,34 +857,26 @@
   performer index, separate from the downloaded external database counts.
 
 ### 0.14.14 (sidecar only)
-- Fix: applying a delta update blocked the entire event loop for its whole
-  duration, including its own status poll -- surfaced as a false "Error"
-  in the UI for an update that was actually still completing successfully.
-  Moved to a worker thread.
+- Fix: applying a delta update blocked the entire event loop, surfacing as a false "Error" for an update
+  that was actually still completing -- moved to a worker thread.
 - Improvement: real per-phase progress reporting for delta updates instead
   of a single jump from "downloading" to done.
 
 ### 0.14.13 (sidecar only)
-- Fix: delta_applier.py only applied performer/face changes with a
-  stash-box link -- a catalogue-only source's performers (pornbox,
-  seekfans, legacy crawls) were silently dropped by a delta update. Added
-  a second pass for catalogue tables; export_db_to_json.py fixed to match.
+- Fix: delta_applier.py only applied performer/face changes with a stash-box link, silently dropping
+  catalogue-only sources (pornbox, seekfans, ...) -- added a second pass for catalogue tables.
 
 ## 2026-08-25
 
 ### 0.14.12 (sidecar only)
-- Feature: new "Scene Face Matches" job -- scans scenes with zero
-  performers using the same identify pipeline the manual Identify button
-  uses, one recommendation per (scene, candidate) pair keyed by performer
-  identity so accept/dismiss survives future re-clustering.
+- Feature: new "Scene Face Matches" job -- scans performerless scenes using the manual Identify pipeline,
+  one recommendation per (scene, candidate) pair so accept/dismiss survives future re-clustering.
 - Feature: match responses now include up to 4 timestamps of a candidate's
   strongest frames (plain-clustering mode only).
 
 ### 0.14.17 (plugin only)
-- Feature: new "Scene Face Matches" recommendations card -- per-person
-  candidate columns with jump-to-timestamp buttons; a candidate is
-  pre-selected only if it's the best match, appeared 5+ frames, and scored
-  10%+ confidence.
+- Feature: new "Scene Face Matches" recommendations card -- per-person candidate columns with
+  jump-to-timestamp buttons, pre-selecting only a best match with 5+ frames and 10%+ confidence.
 - Fix: recommendation tab counts (Pending/Resolved/Dismissed) went stale
   after accepting/dismissing from a detail view -- now always fetched
   fresh, decoupled from the row-list cache.
@@ -1016,43 +888,33 @@
   checkboxes ("Dismiss Selected"), alongside the existing "Dismiss All".
 
 ### 0.14.15 (plugin only)
-- Fix: 0.14.13's stale-cache-page fix only fired past page 0, missing the
-  most common case (page 0 fully cleared still showing "No pending
-  recommendations"). Now re-fetches whenever the current page comes back
-  empty with a nonzero total, on any page.
+- Fix: 0.14.13's stale-cache-page fix only fired past page 0, missing the common case of page 0 itself
+  going empty -- now re-fetches on any page whenever it comes back empty with a nonzero total.
 
 ### 0.14.14 (plugin only)
 - Feature: Upstream Scene Changes now offers an "Update scene cover"
   checkbox (ticked by default) alongside the rest of the change.
 
 ### 0.14.13 (plugin only)
-- Fix: the recommendations list showed a false "No pending recommendations"
-  on any page past the first once every entry on it had been surgically
-  removed, even with pending entries on earlier pages. Now snaps back to
-  the last valid page and re-fetches.
+- Fix: the recommendations list showed a false "No pending recommendations" on any page past the first
+  once every entry on it was removed -- now snaps back to the last valid page and re-fetches.
 
 ## 2026-08-23
 
 ### 0.14.11 (sidecar only)
-- Fix: resolving a StashBox parent-studio UUID to a local studio could
-  resolve a studio's parent right back to itself, failing Stash's own
-  self-referential-ancestor check with no clear reason. Now excludes the
-  studio being resolved for from the lookup.
+- Fix: resolving a StashBox parent-studio UUID to a local studio could resolve a studio's parent back to
+  itself, failing Stash's self-referential-ancestor check -- now excludes the studio being resolved.
 
 ### 0.14.12 (plugin only)
 - Fix: the list kept showing pre-bulk-action counts/cards after any "Accept
   All"/"Dismiss All" bulk action -- those handlers refreshed the view but
   never invalidated the cache.
-- Fix: "Accept All Changes" silently skipped recommendations with a real
-  diff that just smart-defaults to "keep local" -- these are now resolved
-  as accepted_no_changes instead of staying pending forever (27 of 30
-  affected on one real run).
+- Fix: "Accept All Changes" silently skipped recommendations that smart-default to "keep local" -- these
+  now resolve as accepted_no_changes instead of staying pending forever.
 
 ### 0.14.10 (sidecar only)
-- Fix: "Accept All Changes" for Upstream Studio Changes processed every
-  pending item but applied none -- the update endpoint never translated
-  the `_alias_add` meta-key into Studio's real `aliases` field. Now merges
-  it in like the tag/performer endpoints already did.
+- Fix: "Accept All Changes" for Upstream Studio Changes applied none of its pending items -- the endpoint
+  never translated `_alias_add` into Studio's real `aliases` field; now merges it in.
 
 ### 0.14.11 (plugin only)
 - Improvement: returning from a recommendation detail view to its list no
@@ -1060,16 +922,12 @@
   surgical single-item removal on accept/dismiss/resolve.
 
 ### 0.14.9 (sidecar only)
-- Fix: AMD GPU VRAM detection picked the first sysfs card entry it found --
-  on a board with both an iGPU and dGPU, this could report the iGPU's tiny
-  framebuffer instead of the dGPU's real VRAM. Now takes the max across
-  every card.
+- Fix: AMD GPU VRAM detection picked the first sysfs card entry, misreporting an iGPU's tiny framebuffer
+  on a board with both an iGPU and dGPU -- now takes the max across every card.
 
 ### 0.14.8 (sidecar only)
-- Fix: Stop/Force Cancel didn't actually stop most analysis-based queue
-  jobs -- the stop-signal bridge only snapshotted state before the job
-  started running. Now a live delegation, plus each analyzer's own loop now
-  checks it.
+- Fix: Stop/Force Cancel didn't actually stop most analysis-based queue jobs -- the stop-signal bridge
+  only snapshotted state before the job started. Now a live delegation each analyzer's loop checks.
 
 ### 0.14.10 (plugin only)
 - Improvement: Identification Database settings now has a real, working
@@ -1146,10 +1004,8 @@
   the displayed plugin name/title missing the "2".
 
 ### 0.14.0
-- Remove: tattoo and body-proportion identification signals entirely -- a
-  real accuracy benchmark found tattoo signal never measurably helped (and
-  slightly hurt); body-proportion matching never had any reference data
-  populated in the first place.
+- Remove: tattoo and body-proportion identification signals entirely -- a real accuracy benchmark found
+  tattoo signal never measurably helped, and body-proportion matching had no reference data at all.
 
 ### 0.13.7
 - Change: tattoo signal now nudges match ranking within roughly +-8%
@@ -1194,20 +1050,16 @@
 ## 2026-08-20
 
 ### 0.13.0
-- Feature: the scene "Identify" button is now a dropdown with three modes
-  (select-region, current-frame, full-video) -- full-video now also uses
-  the scene's sprite/thumbnail sheet, previously unused. A step-by-step
-  progress list now shows during full-video identify.
+- Feature: the scene "Identify" button is now a dropdown with three modes (select-region, current-frame,
+  full-video) -- full-video now also uses the scene's sprite/thumbnail sheet, with a progress list.
 - Note: sprite results aren't cached between calls in this release.
 
 ## 2026-08-18
 
 ### 0.12.24
-- Fix: adding a performer from the Identify modal while a scene/image edit
-  tab was open always mutated the entity directly, even though that tab's
-  own Save could later silently revert the addition. Now stages into the
-  open tab's own Performers field instead when one is open, selected by
-  verified Stash ID rather than a name match.
+- Fix: adding a performer from the Identify modal while a scene/image edit tab was open mutated the
+  entity directly, which that tab's own Save could later silently revert. Now stages into the open tab's
+  Performers field instead, selected by verified Stash ID.
 
 ### 0.12.23
 - Fix: "Start Fingerprinting" let a user re-trigger fingerprint generation
@@ -1231,10 +1083,8 @@
   trailers, no AI mentions, no internal infra details committed).
 
 ### 0.12.18
-- Fix: "Add to Scene" could add the wrong performer -- after the real
-  mutation, a DOM-typing step to reflect it in an open edit form could
-  confirm a different name-colliding suggestion instead. Removed the
-  DOM-typing step entirely.
+- Fix: "Add to Scene" could add the wrong performer -- a DOM-typing step meant to reflect it in an open
+  edit form could confirm a different name-colliding suggestion instead. Removed entirely.
 - Fix: the local performer sync hook could permanently fail after a
   delete with "Internal Server Error" due to a Voyager index tombstone
   race -- now treated as a no-op.
@@ -1251,10 +1101,8 @@
 ## 2026-08-16
 
 ### 0.12.15
-- Fix: local performer matches could be scored using only a single model
-  when the other didn't rank the candidate at all, letting a coincidental
-  single-model agreement outrank a correct, already-tagged performer. Now
-  requires both models to agree, mirroring the main index's handling.
+- Fix: local performer matches could be scored using only one model when the other didn't rank the
+  candidate at all -- now requires both models to agree, mirroring the main index's handling.
 - Improvement: local matches now show a "View local performer" link
   instead of a plain, unlinked badge.
 
@@ -1276,10 +1124,8 @@
   separately.
 
 ### 0.12.11
-- Feature: local performer database for identification -- a second, much
-  smaller face index built from this Stash instance's own performer
-  covers, queried alongside the main database with a distance boost and a
-  direct "Add to Scene" action.
+- Feature: local performer database for identification -- a second, smaller face index built from this
+  Stash instance's own performer covers, queried alongside the main database with a distance boost.
 - Feature: optional auto-sync via Performer Create/Update/Destroy hooks
   (off by default), with a retry-cache file if the sidecar is unreachable.
 
@@ -1331,11 +1177,8 @@
   support, not a real device. pynvml is now the authoritative check.
 
 ### 0.12.3
-- Fix: a scene that fingerprinted successfully but matched zero performers
-  never got marked "complete", permanently showing as "missing" no matter
-  how many times generation re-ran (82 scenes on one install). Now saves
-  the fingerprint with an empty performer list whenever the pipeline
-  actually completes.
+- Fix: a scene that fingerprinted successfully but matched zero performers never got marked "complete,"
+  permanently showing as "missing" -- now saved with an empty performer list once the pipeline completes.
 
 ### 0.12.2
 - Fix: fingerprint generation and two other paginated scene queries had no
@@ -1361,20 +1204,16 @@
   disabled when there's nothing pending.
 
 ### 0.12.0
-- Feature: scene fingerprinting now caches the raw face/body/tattoo
-  signals it extracts per scene -- a performer-database update no longer
-  forces full re-extraction, only the cheap re-matching step, via a new
-  use_cache fast path (schema v12).
+- Feature: scene fingerprinting now caches the raw face/body/tattoo signals it extracts per scene -- a
+  performer-database update no longer forces full re-extraction, only cheap re-matching.
 
 ### 0.11.1
 - Fix: the underscore/dash word-wrap fix from 0.9.1/0.9.2 didn't cover the
   Duplicate Scenes detail view, a third renderer sharing the same styles.
 
 ### 0.11.0
-- Feature: database updates can now apply a small delta package instead of
-  re-downloading the full ~2GB release, when a complete delta chain
-  exists; falls back to a full download on any gap. Same backup/rollback
-  safety as before.
+- Feature: database updates can now apply a small delta package instead of re-downloading the full ~2GB
+  release, when a complete delta chain exists; falls back to a full download on any gap.
 
 ## 2026-08-14
 
@@ -1447,10 +1286,8 @@
   text-sorted timestamps).
 
 ### 0.7.2
-- Feature: "Accept All Changes" for Upstream Scene Changes now processes
-  every pending recommendation, including relational changes (performers,
-  tags, studio), not just simple field changes -- with full enrichment for
-  any newly-created performer/tag/studio.
+- Feature: "Accept All Changes" for Upstream Scene Changes now processes every pending recommendation,
+  including relational changes (performers/tags/studio), not just simple field changes.
 
 ### 0.7.1
 - Fix: restored the "Accept All Changes" button for scenes with only
@@ -1461,10 +1298,8 @@
   mobile instead of overflowing.
 
 ### 0.7.0
-- Feature: creating a new performer/studio/tag from a stashbox match now
-  scrapes and applies the full entity profile immediately, instead of
-  leaving it with only name/stash_id. Enrichment failures are logged but
-  never fail the creation itself.
+- Feature: creating a new performer/studio/tag from a stashbox match now scrapes and applies the full
+  entity profile immediately, instead of leaving it with only name/stash_id.
 
 ## 2026-06-08
 
@@ -1496,11 +1331,8 @@
   endpoints with relevant entity IDs.
 
 ### 0.5.13
-- Fix: "Accept All Tag/URL/Code Only Changes" no longer shows a generic
-  "accepting failed" with no detail -- failures are now counted
-  individually with console detail, and the sidecar logs unexpected
-  exceptions with a stack trace. Large recommendation-list fetches (500+
-  items) also get a longer timeout.
+- Fix: "Accept All Tag/URL/Code Only Changes" no longer shows a generic "accepting failed" with no detail
+  -- failures are now counted individually, with sidecar stack traces for unexpected exceptions.
 
 ## 2026-06-06
 
