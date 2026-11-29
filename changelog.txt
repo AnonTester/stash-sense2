@@ -1,3 +1,10 @@
+## 2026-11-23
+
+### 0.41.1 (plugin)
+- Fix: long, unbroken (filename-style) titles on Duplicate Scenes/Scene Files cards and every Upstream
+  Changes card could overflow and break layout; same word-wrap fix as 0.40.0, now applied everywhere. Also
+  fixed missing HTML escaping on the Duplicate Performers detail view's name header.
+
 ## 2026-11-22
 
 ### 0.50.0 (sidecar)

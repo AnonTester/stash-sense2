@@ -2369,7 +2369,7 @@
         className: 'ss-rec-card ss-rec-scene-files',
         innerHTML: `
           <div class="ss-rec-scene-info">
-            <h4>${details.scene_title}</h4>
+            <h4>${escapeHtmlBreakable(details.scene_title || 'Unknown Scene')}</h4>
             <div class="ss-rec-scene-meta">
               ${details.studio?.name ? `<span>${details.studio.name}</span>` : ''}
               ${details.performers?.length ? `<span>${details.performers.map(p => p.name).join(', ')}</span>` : ''}
@@ -2417,7 +2417,7 @@
           <div class="ss-rec-card-header">
             ${iconHtml}
             <div class="ss-rec-card-info">
-              <div class="ss-rec-card-title">${SS.escapeHtml(titleA)}</div>
+              <div class="ss-rec-card-title">${escapeHtmlBreakable(titleA)}</div>
               <div class="ss-rec-card-subtitle">
                 <span style="color: ${confColor}">${Math.round(conf)}% confidence</span>
                 &middot; ${duplicateLabel}
@@ -2452,7 +2452,7 @@
           <div class="ss-rec-card-header">
             <img src="${relativeUrl(details.performer_image_path) || SS.fallbackIconUri('performer')}" class="ss-rec-thumb" onerror="window.StashSense.imgFallback(this,'performer')"/>
             <div class="ss-rec-card-info">
-              <div class="ss-rec-card-title">Upstream Changes: ${details.performer_name || 'Unknown'}</div>
+              <div class="ss-rec-card-title">Upstream Changes: ${escapeHtmlBreakable(details.performer_name || 'Unknown')}</div>
               <div class="ss-rec-card-subtitle">
                 ${subtitle}
               </div>
@@ -2476,7 +2476,7 @@
               <svg viewBox="0 0 24 24" width="32" height="32" fill="currentColor"><path d="M21.41 11.58l-9-9C12.05 2.22 11.55 2 11 2H4c-1.1 0-2 .9-2 2v7c0 .55.22 1.05.59 1.42l9 9c.36.36.86.58 1.41.58.55 0 1.05-.22 1.41-.59l7-7c.37-.36.59-.86.59-1.41 0-.55-.23-1.06-.59-1.42zM5.5 7C4.67 7 4 6.33 4 5.5S4.67 4 5.5 4 7 4.67 7 5.5 6.33 7 5.5 7z"/></svg>
             </div>
             <div class="ss-rec-card-info">
-              <div class="ss-rec-card-title">Upstream Changes: ${details.tag_name || 'Unknown'}</div>
+              <div class="ss-rec-card-title">Upstream Changes: ${escapeHtmlBreakable(details.tag_name || 'Unknown')}</div>
               <div class="ss-rec-card-subtitle">
                 ${changeCount} field${changeCount !== 1 ? 's' : ''} changed · ${details.endpoint_name || ''}
               </div>
@@ -2500,7 +2500,7 @@
               <svg viewBox="0 0 24 24" width="32" height="32" fill="currentColor"><path d="M12 7V3H2v18h20V7H12zM6 19H4v-2h2v2zm0-4H4v-2h2v2zm0-4H4V9h2v2zm0-4H4V5h2v2zm4 12H8v-2h2v2zm0-4H8v-2h2v2zm0-4H8V9h2v2zm0-4H8V5h2v2zm10 12h-8v-2h2v-2h-2v-2h2v-2h-2V9h8v10zm-2-8h-2v2h2v-2zm0 4h-2v2h2v-2z"/></svg>
             </div>
             <div class="ss-rec-card-info">
-              <div class="ss-rec-card-title">Upstream Changes: ${details.studio_name || 'Unknown'}</div>
+              <div class="ss-rec-card-title">Upstream Changes: ${escapeHtmlBreakable(details.studio_name || 'Unknown')}</div>
               ${details.studio_name_original ? `<div class="ss-match-original-name">aka ${escapeHtml(details.studio_name_original)}</div>` : ''}
               <div class="ss-rec-card-subtitle">
                 ${changeCount} field${changeCount !== 1 ? 's' : ''} changed · ${details.endpoint_name || ''}
@@ -2536,7 +2536,7 @@
               <svg viewBox="0 0 24 24" width="32" height="32" fill="currentColor"><path d="M18 4l2 4h-3l-2-4h-2l2 4h-3l-2-4H8l2 4H7L5 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V4h-4z"/></svg>
             </div>
             <div class="ss-rec-card-info">
-              <div class="ss-rec-card-title">${details.scene_name || 'Unknown'}</div>
+              <div class="ss-rec-card-title">${escapeHtmlBreakable(details.scene_name || 'Unknown')}</div>
               <div class="ss-rec-card-subtitle">
                 ${summary} · ${details.endpoint_name || ''}
               </div>
@@ -2739,7 +2739,7 @@
               </div>
               <div class="ss-performer-details">
                 <h3>
-                  <a href="/performers/${p.id}" target="_blank">${p.name}</a>
+                  <a href="/performers/${p.id}" target="_blank">${escapeHtmlBreakable(p.name || 'Unknown')}</a>
                 </h3>
                 <ul class="ss-performer-stats">
                   <li><strong>${p.scene_count}</strong> scenes</li>
@@ -2845,7 +2845,7 @@
 
     container.innerHTML = `
       <div class="ss-detail-scene-files">
-        <h2>${details.scene_title} <span id="ss-info-dup-files"></span></h2>
+        <h2>${escapeHtmlBreakable(details.scene_title || 'Unknown Scene')} <span id="ss-info-dup-files"></span></h2>
         <p class="ss-detail-subtitle">
           <a href="/scenes/${rec.target_id}" target="_blank">View Scene</a>
           ${details.studio?.name ? ` | ${details.studio.name}` : ''}
@@ -3122,7 +3122,7 @@
         '</div>' +
         '<div class="ss-dup-scene-header-row">' +
           '<div class="ss-dup-scene-title-block">' +
-            '<h4><a href="/scenes/' + id + '" target="_blank" rel="noopener">' + escapeHtml(title) + '</a></h4>' +
+            '<h4><a href="/scenes/' + id + '" target="_blank" rel="noopener">' + escapeHtmlBreakable(title) + '</a></h4>' +
             sourceNote +
           '</div>' +
           checkboxHtml +
