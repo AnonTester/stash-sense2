@@ -1,5 +1,9 @@
 ## 2026-11-29
 
+### 0.50.2 (sidecar)
+- Fix: stash-box queries 403'd against javstash.org specifically (Cloudflare blocking httpx's default
+  User-Agent as a bot signature), even with a valid API key. StashBoxClient now sends an identifying one.
+
 ### 0.50.1 (sidecar)
 - Fix: Scene Stash-Box Tagger could show a scene matched on both StashDB and TPDB as two separate,
   independently-acceptable recommendations instead of just the preferred endpoint's. A worse-priority

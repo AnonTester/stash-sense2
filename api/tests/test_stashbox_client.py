@@ -37,6 +37,17 @@ class TestStashBoxClientInit:
         client = StashBoxClient(endpoint="https://stashdb.org/graphql", api_key="")
         assert "ApiKey" not in client.headers
 
+    def test_init_sets_a_non_default_user_agent(self):
+        """Confirmed live 2026-11-29: javstash.org (Cloudflare-fronted)
+        403s httpx's own default User-Agent as a known bot signature,
+        independent of API key validity. Any non-default value clears it;
+        this just locks in that one is always sent."""
+        from stashbox_client import StashBoxClient
+
+        client = StashBoxClient(endpoint="https://stashdb.org/graphql", api_key="test-key")
+        assert "User-Agent" in client.headers
+        assert "python-httpx" not in client.headers["User-Agent"]
+
     def test_init_stores_rate_limiter(self):
         from stashbox_client import StashBoxClient
 

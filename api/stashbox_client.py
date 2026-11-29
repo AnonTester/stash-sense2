@@ -129,6 +129,17 @@ class StashBoxClient:
         self.headers = {
             "Content-Type": "application/json",
             "Accept": "application/json",
+            # httpx's own default User-Agent ("python-httpx/<version>") is a
+            # well-known HTTP-client-library signature -- confirmed live
+            # 2026-11-29: javstash.org (Cloudflare-fronted) returns a 403
+            # "Error 1010: browser_signature_banned" for it specifically,
+            # independent of the API key (valid) or a browser being able to
+            # open the site fine. Not browser impersonation: any honest,
+            # non-default User-Agent identifying this client clears it --
+            # confirmed the same request succeeds unmodified with this
+            # header set to anything other than httpx's own default,
+            # including as plain a string as "Stash/0.28.1".
+            "User-Agent": "stash-sense2 (+https://github.com/AnonTester/stash-sense2)",
         }
         if api_key:
             self.headers["ApiKey"] = api_key
