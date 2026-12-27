@@ -24,7 +24,7 @@ router = APIRouter(tags=["settings"])
 
 # Set at startup
 _start_time: Optional[float] = None
-_version: str = "0.50.2"
+_version: str = "0.50.3"
 
 
 def init_settings_router():

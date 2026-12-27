@@ -1,5 +1,11 @@
 ## 2026-11-29
 
+### 0.50.3 (sidecar)
+- Fix: starting funscript generation while another was running failed with an error. Requests now wait
+  in a queue and start automatically, one at a time; asking again for a scene already queued reuses it.
+- Fix: funscript generation read a transcoded stream, pinning most of Stash's CPU so other pages failed
+  to load meanwhile. It now reads the direct stream and decodes on the sidecar's own host.
+
 ### 0.50.2 (sidecar)
 - Fix: stash-box queries 403'd against javstash.org specifically (Cloudflare blocking httpx's default
   User-Agent as a bot signature), even with a valid API key. StashBoxClient now sends an identifying one.

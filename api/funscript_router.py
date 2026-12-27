@@ -6,8 +6,8 @@ Triggers single-scene funscript generation (ported from the third-party
 docstring for why that moved here) and tracks its progress. Deliberately
 not wired into the existing JOB_REGISTRY/QueueManager (job_models.py) --
 scheduled/bulk generation across many scenes is a separate, later task.
-One generation at a time: a second request while one is running is
-rejected with 409, not queued.
+One generation runs at a time; further requests wait in a small in-memory
+FIFO queue and start automatically once the running one finishes.
 """
 
 import asyncio
@@ -16,6 +16,7 @@ import logging
 import os
 import sys
 import uuid
+from collections import OrderedDict, deque
 from typing import Any, List, Optional
 
 from fastapi import APIRouter, HTTPException
@@ -43,18 +44,16 @@ def get_stash_client() -> StashClientUnified:
     return stash_client
 
 
-# Preference order for the stream to read frames from. generate_funscript()
-# downscales every frame to 256-512px regardless of source resolution
-# (cv2.resize always hits the exact target size, no aspect-preserving
-# upscale-avoidance), so there's no quality lost by reading an
-# already-reduced stream -- only bandwidth and this sidecar's own decode
-# cost saved (confirmed real on a 4K source). 480p sits comfortably above
-# both targets already (720p would just mean Stash transcoding -- and this
-# sidecar decoding -- more pixels than ever get used); "MP4 HD (720p)" is
-# only a fallback for a deployment that doesn't offer a 480p variant.
-# Falls back to the untranscoded "Direct stream" only if no transcoded
-# variant is offered at all.
-_STREAM_LABEL_PREFERENCE = ("MP4 Standard (480p)", "MP4 HD (720p)", "Direct stream")
+# Preference order for the stream to read frames from. "Direct stream" is
+# first on purpose: it makes Stash just serve the file. Any transcoded
+# variant ("MP4 Standard (480p)" etc.) makes Stash run a software ffmpeg
+# transcode for the whole video -- confirmed live to pin ~10 of the Stash
+# host's 16 cores for the entire run, starving Stash's own UI so that
+# opening any other scene meanwhile failed with fetch errors. This
+# sidecar's host does the decoding (and downscaling to 256-512px) instead.
+# The transcoded variants remain only as fallbacks for a scene that offers
+# no direct stream.
+_STREAM_LABEL_PREFERENCE = ("Direct stream", "MP4 Standard (480p)", "MP4 HD (720p)")
 
 
 def _pick_stream_url(scene_streams: list[dict]) -> Optional[str]:
@@ -86,8 +85,10 @@ class GenerateRequest(BaseModel):
 
 class TaskStatus(BaseModel):
     task_id: str
-    status: str  # "running" | "completed" | "failed"
+    status: str  # "queued" | "running" | "completed" | "failed"
     progress: int
+    # 1-based place in the wait queue while status == "queued", else None.
+    queue_position: Optional[int] = None
     error: Optional[str] = None
     log_tail: List[str] = []
     # {file_suffix: funscript_dict} once status == "completed" -- "" for
@@ -99,61 +100,105 @@ class TaskStatus(BaseModel):
     funscripts: Optional[dict[str, Any]] = None
 
 
-# Single in-memory task slot -- see the module docstring on why this isn't
-# the full job queue. Replaced wholesale by each new /generate call once
-# the previous one has finished (never while one is still "running").
-_current_task: Optional[dict[str, Any]] = None
-_lock = asyncio.Lock()
+# In-memory task book-keeping -- see the module docstring on why this isn't
+# the full job queue. _tasks keeps recent tasks (any state) by id so status
+# polls keep working after completion; _pending is the FIFO of task ids
+# still waiting to run; one worker coroutine drains it, one task at a time.
+_MAX_FINISHED_TASKS = 10
+_tasks: "OrderedDict[str, dict[str, Any]]" = OrderedDict()
+_pending: "deque[str]" = deque()
+_work_available = asyncio.Event()
+_worker: Optional["asyncio.Task[None]"] = None
+
+
+def _queue_position(task_id: str) -> Optional[int]:
+    try:
+        return list(_pending).index(task_id) + 1
+    except ValueError:
+        return None
+
+
+def _prune_finished() -> None:
+    finished = [tid for tid, t in _tasks.items() if t["status"] in ("completed", "failed")]
+    for tid in finished[:-_MAX_FINISHED_TASKS]:
+        del _tasks[tid]
+
+
+def _ensure_worker() -> None:
+    global _worker
+    if _worker is None or _worker.done():
+        _worker = asyncio.create_task(_worker_loop())
+
+
+async def _worker_loop() -> None:
+    while True:
+        while not _pending:
+            _work_available.clear()
+            await _work_available.wait()
+        task_id = _pending.popleft()
+        task = _tasks.get(task_id)
+        if task is None:
+            continue
+        task["status"] = "running"
+        try:
+            await _run_generation(task)
+        except Exception as exc:  # never let one bad task kill the worker
+            logger.exception("funscript generation crashed")
+            task["status"] = "failed"
+            task["error"] = str(exc) or exc.__class__.__name__
+            task["funscripts"] = None
 
 
 @router.post("/generate")
 async def generate(req: GenerateRequest) -> dict:
-    global _current_task
+    client = get_stash_client()
+    scene = await client.get_scene_for_funscript(req.scene_id)
+    if not scene:
+        raise HTTPException(status_code=404, detail=f"Scene {req.scene_id} not found")
+    if not scene.get("files"):
+        raise HTTPException(status_code=400, detail="Scene has no video file")
+    stream_url = _pick_stream_url(scene.get("sceneStreams") or [])
+    if not stream_url:
+        raise HTTPException(status_code=400, detail="Scene has no stream URL")
 
-    async with _lock:
-        if _current_task is not None and _current_task["status"] == "running":
-            raise HTTPException(
-                status_code=409,
-                detail=(
-                    f"A generation is already running (task {_current_task['task_id']}, "
-                    f"scene {_current_task['scene_id']})"
-                ),
-            )
+    overrides = req.model_dump(exclude={"scene_id"}, exclude_none=True)
+    # See generate_funscript()'s own docstring: a transcoded stream's
+    # own frame count can't be trusted, so the file's real, known
+    # duration goes along for the ride instead.
+    duration = scene["files"][0].get("duration")
+    if duration:
+        overrides["duration_sec"] = duration
 
-        client = get_stash_client()
-        scene = await client.get_scene_for_funscript(req.scene_id)
-        if not scene:
-            raise HTTPException(status_code=404, detail=f"Scene {req.scene_id} not found")
-        if not scene.get("files"):
-            raise HTTPException(status_code=400, detail="Scene has no video file")
-        stream_url = _pick_stream_url(scene.get("sceneStreams") or [])
-        if not stream_url:
-            raise HTTPException(status_code=400, detail="Scene has no stream URL")
+    # No await between the duplicate check and the enqueue, so concurrent
+    # requests can't both slip past it.
+    for existing in _tasks.values():
+        if existing["scene_id"] == req.scene_id and existing["status"] in ("queued", "running"):
+            return {
+                "task_id": existing["task_id"],
+                "status": existing["status"],
+                "queue_position": _queue_position(existing["task_id"]),
+            }
 
-        overrides = req.model_dump(exclude={"scene_id"}, exclude_none=True)
-        # See generate_funscript()'s own docstring: a transcoded stream's
-        # own frame count can't be trusted, so the file's real, known
-        # duration goes along for the ride instead.
-        duration = scene["files"][0].get("duration")
-        if duration:
-            overrides["duration_sec"] = duration
-
-        task_id = str(uuid.uuid4())
-        _current_task = {
-            "task_id": task_id,
-            "scene_id": req.scene_id,
-            "status": "running",
-            "progress": 0,
-            "error": None,
-            "log_tail": [],
-            "funscripts": None,
-        }
-
-    asyncio.create_task(_run_generation(task_id, stream_url, overrides))
-    return {"task_id": task_id}
+    task_id = str(uuid.uuid4())
+    _tasks[task_id] = {
+        "task_id": task_id,
+        "scene_id": req.scene_id,
+        "status": "queued",
+        "progress": 0,
+        "error": None,
+        "log_tail": [],
+        "funscripts": None,
+        "stream_url": stream_url,
+        "overrides": overrides,
+    }
+    _pending.append(task_id)
+    _prune_finished()
+    _ensure_worker()
+    _work_available.set()
+    return {"task_id": task_id, "status": "queued", "queue_position": _queue_position(task_id)}
 
 
-async def _run_generation(task_id: str, stream_url: str, overrides: dict[str, Any]) -> None:
+async def _run_generation(task: dict[str, Any]) -> None:
     """
     Runs funscript_generator.py as its own child process -- not a thread in
     this server process. See that module's docstring: its hardware-accel
@@ -161,6 +206,8 @@ async def _run_generation(task_id: str, stream_url: str, overrides: dict[str, An
     identification_router.py's own concurrent FFMPEG_HWACCEL reads for
     face-identification requests landing at the same time.
     """
+    stream_url = task["stream_url"]
+    overrides = task["overrides"]
     module_dir = os.path.dirname(os.path.abspath(__file__))
     # Belt-and-suspenders alongside funscript_generator.py's own
     # cv2.setNumThreads(1): numpy's BLAS backend reads these at import
@@ -208,10 +255,6 @@ async def _run_generation(task_id: str, stream_url: str, overrides: dict[str, An
             logger.warning("funscript_generator emitted a non-JSON line: %s", line)
             continue
 
-        task = _current_task
-        if task is None or task["task_id"] != task_id:
-            continue
-
         event_type = event.get("type")
         if event_type == "log":
             task["log_tail"].append(event.get("message", ""))
@@ -232,29 +275,30 @@ async def _run_generation(task_id: str, stream_url: str, overrides: dict[str, An
         # "ERROR: ..." reason, e.g. a validation failure) over a generic
         # exit-code message, and over stderr (a traceback from a genuinely
         # unhandled exception, the only case log_tail won't already cover).
-        task = _current_task
-        if task is not None and task["task_id"] == task_id and task["log_tail"]:
+        if task["log_tail"]:
             error_message = task["log_tail"][-1]
         if not error_message:
             stderr_bytes = await proc.stderr.read() if proc.stderr else b""
             error_message = stderr_bytes.decode("utf-8", errors="replace")[-2000:] or f"exited with code {returncode}"
 
-    task = _current_task
-    if task is not None and task["task_id"] == task_id:
-        task["status"] = "failed" if had_error else "completed"
-        task["error"] = error_message if had_error else None
-        task["funscripts"] = funscripts if not had_error else None
+    task["status"] = "failed" if had_error else "completed"
+    task["error"] = error_message if had_error else None
+    task["funscripts"] = funscripts if not had_error else None
+    # The stream URL/overrides aren't needed after the run.
+    task.pop("stream_url", None)
+    task.pop("overrides", None)
 
 
 @router.get("/status/{task_id}")
 async def status(task_id: str) -> TaskStatus:
-    task = _current_task
-    if task is None or task["task_id"] != task_id:
+    task = _tasks.get(task_id)
+    if task is None:
         raise HTTPException(status_code=404, detail="Unknown task id")
     return TaskStatus(
         task_id=task["task_id"],
         status=task["status"],
         progress=task["progress"],
+        queue_position=_queue_position(task_id),
         error=task["error"],
         log_tail=task["log_tail"],
         funscripts=task.get("funscripts"),
