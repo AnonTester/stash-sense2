@@ -21,7 +21,9 @@ Usage:
     await mgr.refresh()
 """
 
+import asyncio
 import logging
+import time
 from typing import Optional
 
 from rate_limiter import RateLimiter
@@ -72,6 +74,7 @@ class StashBoxConnectionManager:
         self._clients: dict[str, StashBoxClient] = {}
         self._rate_limiters: dict[str, RateLimiter] = {}
         self._loaded = False
+        self._last_lazy_attempt = 0.0
 
     @property
     def loaded(self) -> bool:
@@ -118,6 +121,22 @@ class StashBoxConnectionManager:
     async def refresh(self) -> int:
         """Re-read stash-box config from Stash. Returns endpoint count."""
         return await self.load()
+
+    async def ensure_loaded(self, min_interval: float = 10.0) -> bool:
+        """Retry loading the config if the startup load never succeeded (Stash
+        was unreachable when the sidecar started). Rate-limited so a burst of
+        requests doesn't hammer an unreachable Stash. Returns self.loaded."""
+        if self._loaded:
+            return True
+        now = time.monotonic()
+        if now - self._last_lazy_attempt < min_interval:
+            return False
+        self._last_lazy_attempt = now
+        try:
+            await self.load()
+        except Exception as e:
+            logger.warning(f"Stash-box config still unavailable: {e}")
+        return self._loaded
 
     def get_connections(self) -> list[dict]:
         """Return all configured connections as dicts (safe for API responses)."""

@@ -12,6 +12,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from stashbox_utils import _get_stashbox_client, _get_endpoint_url
+from stashbox_connection_manager import get_connection_manager
 
 logger = logging.getLogger(__name__)
 
@@ -232,12 +233,21 @@ async def _raise_if_name_taken(stash_client, name: str, exc: RuntimeError) -> No
     )
 
 
+async def _ensure_stashbox_connections() -> None:
+    """Retry the stash-box config load if the sidecar started while Stash was unreachable."""
+    try:
+        await get_connection_manager().ensure_loaded()
+    except RuntimeError:
+        pass  # manager never initialised (no STASH_URL): the caller reports the endpoint as unknown
+
+
 # ==================== Route Handlers ====================
 
 
 @router.get("/stashbox/performer/{endpoint}/{stashdb_id}", response_model=StashBoxPerformerResponse)
 async def get_stashbox_performer(endpoint: str, stashdb_id: str):
     """Get performer from StashBox, mapped to Stash field names."""
+    await _ensure_stashbox_connections()
     client = _get_stashbox_client(endpoint)
     if not client:
         raise HTTPException(status_code=400, detail=f"Unknown or unconfigured endpoint: {endpoint}")
@@ -285,6 +295,7 @@ async def create_performer_from_stashbox(request: CreatePerformerRequest):
         raise HTTPException(status_code=400, detail="STASH_URL not configured")
 
     # 1. Fetch performer data from StashBox
+    await _ensure_stashbox_connections()
     client = _get_stashbox_client(request.endpoint)
     if not client:
         raise HTTPException(status_code=400, detail=f"Unknown or unconfigured endpoint: {request.endpoint}")

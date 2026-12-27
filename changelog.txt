@@ -1,3 +1,9 @@
+## 2026-12-27
+
+### 0.50.4 (sidecar)
+- Fix: if Stash was unreachable when the sidecar started, stash-box endpoints stayed unconfigured until the next
+  restart, so adding a performer from Identify failed with "Unknown or unconfigured endpoint". It now retries.
+
 ## 2026-11-29
 
 ### 0.50.3 (sidecar)

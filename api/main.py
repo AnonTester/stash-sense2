@@ -39,7 +39,7 @@ from database_updater import DatabaseUpdater
 from hardware import init_hardware
 from settings import init_settings, migrate_env_vars
 from settings_router import router as settings_router, init_settings_router
-from stashbox_connection_manager import init_connection_manager
+from stashbox_connection_manager import init_connection_manager, get_connection_manager
 from queue_router import router as queue_router
 from model_manager import init_model_manager
 from model_router import router as model_router, init_model_router
@@ -233,6 +233,18 @@ async def _idle_checker(resource_mgr: ResourceManager, interval: float = 60.0) -
         resource_mgr.check_idle()
 
 
+async def _retry_stashbox_config() -> None:
+    """Keep retrying the stash-box config load when Stash was unreachable at startup."""
+    mgr = get_connection_manager()
+    delay = 15
+    while not mgr.loaded:
+        await asyncio.sleep(delay)
+        if await mgr.ensure_loaded(min_interval=0):
+            logger.warning("StashBox connections loaded after retry")
+            return
+        delay = min(delay * 2, 300)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Initialize services on startup, clean up on shutdown."""
@@ -380,7 +392,8 @@ async def lifespan(app: FastAPI):
             )
         except Exception as e:
             logger.warning(f"Failed to load stash-box config from Stash: {e}")
-            logger.warning("StashBox features will not work until config is available")
+            logger.warning("StashBox features will not work until config is available; retrying in the background")
+            asyncio.create_task(_retry_stashbox_config())
 
     # Migrate deprecated env vars to settings on first run
     migrated = migrate_env_vars(settings_mgr)
@@ -458,7 +471,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="Stash Sense API",
     description="Face recognition and recommendations engine for Stash",
-    version="0.50.3",
+    version="0.50.4",
     lifespan=lifespan,
 )
 

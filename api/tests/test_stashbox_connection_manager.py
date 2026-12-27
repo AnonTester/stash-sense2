@@ -433,3 +433,36 @@ class TestRefreshEndpoint:
         data = resp.json()
         assert len(data["connections"]) == 2
         assert data["connections"][0]["domain"] == "stashdb.org"
+
+
+class TestEnsureLoaded:
+    """A sidecar that started while Stash was down recovers on demand."""
+
+    async def test_retries_after_failed_startup_load(self):
+        from unittest.mock import AsyncMock, patch
+        from stashbox_connection_manager import StashBoxConnectionManager
+
+        mgr = StashBoxConnectionManager("http://stash", "key")
+        conns = [{"endpoint": "https://stashdb.org/graphql", "api_key": "k", "name": "StashDB"}]
+        fake = AsyncMock()
+        fake.get_stashbox_connections.side_effect = [ConnectionError("down"), conns]
+        with patch("stash_client_unified.StashClientUnified", return_value=fake):
+            try:
+                await mgr.load()
+            except ConnectionError:
+                pass
+            assert not mgr.loaded and mgr.get_client("stashdb.org") is None
+            assert await mgr.ensure_loaded(min_interval=0) is True
+            assert mgr.get_client("stashdb.org") is not None
+
+    async def test_lazy_retry_is_rate_limited(self):
+        from unittest.mock import AsyncMock, patch
+        from stashbox_connection_manager import StashBoxConnectionManager
+
+        mgr = StashBoxConnectionManager("http://stash", "key")
+        fake = AsyncMock()
+        fake.get_stashbox_connections.side_effect = ConnectionError("down")
+        with patch("stash_client_unified.StashClientUnified", return_value=fake):
+            await mgr.ensure_loaded(min_interval=60)
+            await mgr.ensure_loaded(min_interval=60)
+        assert fake.get_stashbox_connections.call_count == 1
