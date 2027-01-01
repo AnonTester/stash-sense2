@@ -92,3 +92,52 @@ test('alias validation and name conflicts', () => {
   assert.equal(isRealNameConflict({ disambiguation: 'x' }, 'X'), true);
   assert.equal(formatFieldValue(['a', 'null', ' b ']), 'a, b');
 });
+
+import { isWesternScript, preferWesternFrom, keepsWesternName, applyWesternPreference } from '../views/review/upstreamlogic.js';
+
+test('script detection follows the sidecar rule', () => {
+  assert.equal(isWesternScript('Mika Osawa'), true);
+  assert.equal(isWesternScript('Renée'), true);
+  assert.equal(isWesternScript('大沢美加'), false);
+  assert.equal(isWesternScript(''), false);
+  assert.equal(isWesternScript('1234'), false);
+});
+
+test('setting is read from the display category', () => {
+  assert.equal(preferWesternFrom({ categories: { display: { settings: { prefer_western_names: { value: true } } } } }), true);
+  assert.equal(preferWesternFrom({ categories: { display: { settings: { prefer_western_names: { value: false } } } } }), false);
+  assert.equal(preferWesternFrom(null), false);
+});
+
+const nameChange = { field: 'name', merge_type: 'name', local_value: 'Mika Osawa', upstream_value: '大沢美加' };
+const aliasChange = { field: 'aliases', merge_type: 'alias_list', local_value: ['Mika', '大沢美加'], upstream_value: ['Mika'] };
+
+test('western local name is kept and the upstream name becomes an alias', () => {
+  assert.equal(keepsWesternName(nameChange, true), true);
+  assert.equal(keepsWesternName(nameChange, false), false);
+  assert.equal(keepsWesternName({ ...nameChange, local_value: '大沢美加', upstream_value: 'Mika Osawa' }, true), false);
+  assert.equal(keepsWesternName({ ...nameChange, upstream_value: 'Mika Ohsawa' }, true), false);
+  const changes = applyWesternPreference([nameChange], true);
+  const rows = initialRows(changes);
+  assert.equal(rows[0].choice, 'local');
+  assert.deepEqual(collectFields(changes, rows), { _alias_add: ['大沢美加'] });
+  assert.deepEqual(collectFields(applyWesternPreference([nameChange], false), initialRows([nameChange])), { name: '大沢美加', _alias_add: ['Mika Osawa'] });
+});
+
+test('no duplicate alias is added when the kept alias list already has it', () => {
+  const changes = applyWesternPreference([aliasChange, nameChange], true);
+  const fields = collectFields(changes, initialRows(changes));
+  assert.equal(fields.name, undefined);
+  assert.equal(fields._alias_add, undefined);
+  assert.ok(fields.aliases.includes('大沢美加'));
+});
+
+test('take-upstream shortcuts and bulk accept also keep the western name', () => {
+  const changes = applyWesternPreference([nameChange], true);
+  const rows = quickSelect(changes, initialRows(changes), 'upstream');
+  assert.equal(rows[0].choice, 'local');
+  const plan = batchFields(changes);
+  assert.deepEqual(plan.fields, { _alias_add: ['大沢美加'] });
+  // Alias already present locally: nothing to change, so bulk accept just marks it reviewed.
+  assert.equal(batchFields(applyWesternPreference([aliasChange, nameChange], true)), null);
+});

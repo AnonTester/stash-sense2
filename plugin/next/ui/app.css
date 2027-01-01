@@ -406,3 +406,4 @@ a.ss2-btn { text-decoration: none; display: inline-flex; align-items: center; ju
 .ss2-cand-act { flex: none; align-self: flex-start; margin-left: auto; }
 .ss2-cand { gap: 6px; }
 .ss2-detail-head > .ss2-small { white-space: nowrap; flex: none; }
+.ss2-fd-note { margin: 8px 0 0; }

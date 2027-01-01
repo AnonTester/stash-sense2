@@ -53,6 +53,14 @@ export function createMock() {
   for (let i = 0; i < 5; i++) add('scene_face_match', { scene_id: String(600 + i), scene_title: `Reviewed Scene ${i}`, persons: [] }, 0.9, 'resolved');
   for (let i = 0; i < 3; i++) add('upstream_tag_changes', { tag_name: `Tag ${i}`, changes: [{ field: 'description', field_label: 'Description' }] }, null, 'dismissed');
 
+  // "Prefer Western Names" cases: the upstream name is non-Latin while the local one is Latin (ids follow everything above).
+  const WESTERN_BASE = { endpoint: 'https://stashdb.org/graphql', endpoint_name: 'StashDB', upstream_status: 'active', performer_image_path: null, upstream_updated_at: iso(30) };
+  add('upstream_performer_changes', { ...WESTERN_BASE, stash_box_id: 'mock-west-1', performer_id: '391', performer_name: 'Yuki Tanaka', changes: [
+    { field: 'aliases', field_label: 'Aliases', local_value: ['Yuki', '田中ゆき'], upstream_value: ['Yuki'], merge_type: 'alias_list' },
+    { field: 'name', field_label: 'Name', local_value: 'Yuki Tanaka', upstream_value: '田中ゆき', merge_type: 'name' }] }, null);
+  add('upstream_performer_changes', { ...WESTERN_BASE, stash_box_id: 'mock-west-2', performer_id: '392', performer_name: 'Ray Moon', changes: [
+    { field: 'country', field_label: 'Country', local_value: 'US', upstream_value: 'JP', merge_type: 'simple' },
+    { field: 'name', field_label: 'Name', local_value: 'Ray Moon', upstream_value: 'レイ', merge_type: 'name' }] }, null);
   const calls = [];
   const schedules = {};
   const interval = [{ hours: 24, label: 'Every day' }, { hours: 168, label: 'Every week' }];
@@ -90,6 +98,7 @@ export function createMock() {
       r.status = m[2] === 'resolve' ? 'resolved' : m[2] === 'undismiss' ? 'pending' : 'dismissed'; return { success: true };
     }
     if ((m = path.match(/^\/recommendations\/scene\/(\d+)$/))) return { id: m[1], title: `Synthetic scene ${m[1]}`, date: '2024-01-15', studio: { id: '1', name: 'Mock Studio' }, performers: [{ id: '5', name: NAMES[0] }], paths: {}, sceneStreams: [] };
+    if (path === '/settings') return { categories: { display: { label: 'Display', settings: { prefer_western_names: { value: (typeof window === 'undefined' || window.__mockWestern !== false) } } } } };
     if (path === '/recommendations/settings') return { settings: { normalize_enum_display: true } };
     if (path.startsWith('/recommendations/actions/')) {
       const act = path.slice('/recommendations/actions/'.length);

@@ -23,6 +23,7 @@ export function CompareField({ change, row, onChange, normalize, aliasOption }) 
   return html`<section class="ss2-fd" aria-label=${label}>
     <h4 class="ss2-fd-label">${label}${readonly ? html` <${Badge}>read only<//>` : null}</h4>
     <div class="ss2-fd-choices"><${Opt} side="local" name="Yours" /><${Opt} side="upstream" name="Upstream" /></div>
+    ${change.prefer_local ? html`<p class="ss2-muted ss2-small ss2-fd-note">Prefer Western Names is on: keeping "${shown('local')}" as the name and adding "${shown('upstream')}" as an alias. Choose Upstream to override.</p>` : null}
     ${readonly ? null : html`<label class="ss2-fd-result"><span class="ss2-fd-opt-k">Result${row.choice === 'custom' ? ' (edited)' : ''}</span>
       ${type === 'text' && !hasDisplay
         ? html`<textarea class="ss2-input ss2-textarea" rows="3" value=${row.text} onInput=${(e) => onChange({ ...row, choice: 'custom', text: e.currentTarget.value })}></textarea>`

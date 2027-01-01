@@ -2,14 +2,14 @@
 // all within that selection is applied with the default choices (upstream preferred, alias and URL lists merged).
 // Same rule, endpoints and payloads as the classic "Custom bulk accept".
 import { html, useState, useEffect, useMemo, useRef } from '../../vendor/index.js';
-import { api, post, invalidate, qs } from '../../api.js';
+import { api, get, post, invalidate, qs } from '../../api.js';
 import { Button, Checkbox, ProgressBar, Skeleton } from '../../ui/kit.js';
 import { openModal } from '../../ui/overlay.js';
 import { plural } from '../../format.js';
 import { resolveRec } from './actions.js';
 import { AmbiguousChooser } from './facematch.js';
 import { Notice } from './upstreamui.js';
-import { filterRealChanges, batchFields, recFieldSet, selectRecsForFields, summarizeFields } from './upstreamlogic.js';
+import { filterRealChanges, applyWesternPreference, preferWesternFrom, batchFields, recFieldSet, selectRecsForFields, summarizeFields } from './upstreamlogic.js';
 
 const A = '/recommendations/actions';
 const CAP = 3000;
@@ -60,11 +60,13 @@ export async function runBulk(type, recs, { onProgress, cancelled }) {
     return res;
   }
   const u = UPDATE[type];
+  let preferWestern = false;
+  if (type === 'upstream_performer_changes') { try { preferWestern = preferWesternFrom(await get('/settings')); } catch { /* setting unknown: behave as off */ } }
   for (let i = 0; i < recs.length; i++) {
     if (cancelled()) { res.pending += recs.length - i; break; }
     const rec = recs[i]; const d = rec.details || {};
     onProgress(i, recs.length, u.name(d) || 'Applying');
-    const plan = batchFields(filterRealChanges(d.changes));
+    const plan = batchFields(applyWesternPreference(filterRealChanges(d.changes), preferWestern));
     try {
       if (!plan) { await resolveRec(rec, 'accepted_no_changes', { note: 'Upstream had no additional information over the local value', batch: true }); res.inSync += 1; continue; }
       await u.run(d, plan.fields);

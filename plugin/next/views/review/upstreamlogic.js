@@ -65,6 +65,28 @@ export function buildAliasList(local, upstream) {
   return out;
 }
 
+// --- "Prefer Western Names" (sidecar display setting) -------------------------------------------------------------
+
+/** Same test as the sidecar's name_script.is_western_script: true iff the name's letters are mostly Latin script. */
+export function isWesternScript(text) {
+  if (!text) return false;
+  const letters = [...String(text)].filter((c) => /\p{L}/u.test(c));
+  if (!letters.length) return false;
+  const western = letters.filter((c) => { const n = c.codePointAt(0); return (n >= 0x41 && n <= 0x5a) || (n >= 0x61 && n <= 0x7a) || (n >= 0xc0 && n <= 0x2af) || (n >= 0x1e00 && n <= 0x1eff); });
+  return western.length > letters.length / 2;
+}
+
+/** Value of the sidecar setting from a GET /settings response (false when unknown). */
+export const preferWesternFrom = (data) => !!(data && data.categories && data.categories.display && data.categories.display.settings
+  && data.categories.display.settings.prefer_western_names && data.categories.display.settings.prefer_western_names.value);
+
+/** A name change that would replace a western name with a non-western one is not wanted when the setting is on. */
+export const keepsWesternName = (change, prefer) => !!prefer && (change.merge_type || 'simple') === 'name' && change.field === 'name'
+  && isWesternScript(asText(change.local_value)) && !!asText(change.upstream_value) && !isWesternScript(asText(change.upstream_value));
+
+/** Marks those name changes `prefer_local`: the local name stays and the upstream name is added as an alias instead. */
+export const applyWesternPreference = (changes, prefer) => (prefer ? changes.map((c) => (keepsWesternName(c, prefer) ? { ...c, prefer_local: true } : c)) : changes);
+
 const hasDisplay = (c) => !!(c.local_display || c.upstream_display);
 
 /** Initial editing state for one change (the smart default: upstream unless it is empty; lists merged). */
@@ -73,7 +95,7 @@ export function initialRow(change, normalize = true) {
   if (type === 'alias_list') {
     return { kind: 'list', items: buildAliasList(change.local_value, change.upstream_value).map((a) => ({ ...a, checked: true })) };
   }
-  const choice = smartDefault(change.local_value, change.upstream_value);
+  const choice = change.prefer_local ? 'local' : smartDefault(change.local_value, change.upstream_value);
   return { kind: 'compare', choice, text: textFor(change, choice, normalize), addAlias: true };
 }
 
@@ -97,7 +119,7 @@ export function quickSelect(changes, rows, mode, normalize = true) {
     const c = changes[i];
     if ((c.merge_type || 'simple') === 'readonly') return row;
     if (row.kind === 'list') return { ...row, items: row.items.map((it) => ({ ...it, checked: mode === 'upstream' ? true : it.source !== 'upstream-only' })) };
-    return { ...applyChoice(c, row, mode === 'upstream' ? 'upstream' : 'local', normalize), addAlias: mode === 'upstream' ? true : row.addAlias };
+    return { ...applyChoice(c, row, mode === 'upstream' && !c.prefer_local ? 'upstream' : 'local', normalize), addAlias: mode === 'upstream' ? true : row.addAlias };
   });
 }
 
@@ -114,15 +136,22 @@ function chosenValue(change, row) {
  */
 export function collectFields(changes, rows, { aliasOnName = true } = {}) {
   const fields = {};
+  const aliasIdx = changes.findIndex((c) => c.field === 'aliases');
+  const keptAliases = aliasIdx >= 0 && rows[aliasIdx] && rows[aliasIdx].kind === 'list' ? rows[aliasIdx].items.filter((it) => it.checked).map((it) => it.value) : [];
   changes.forEach((change, i) => {
     const row = rows[i]; const type = change.merge_type || 'simple';
     if (!row || type === 'readonly') return;
     if (row.kind === 'list') { fields[change.field] = row.items.filter((it) => it.checked).map((it) => it.value); return; }
     const result = chosenValue(change, row);
     const local = asText(change.local_value);
-    const nameAlias = aliasOnName && type === 'name' && change.field === 'name' && row.addAlias;
+    const nameAlias = aliasOnName && type === 'name' && change.field === 'name' && (row.addAlias || change.prefer_local);
     if (result === local) {
-      if (nameAlias && row.choice !== 'upstream') (fields._alias_add = fields._alias_add || []).push(String(change.upstream_value || ''));
+      if (nameAlias && row.choice !== 'upstream') {
+        // Not needed when the alias list being saved already carries it (e.g. it was a local alias all along).
+        const up = String(change.upstream_value || '');
+        const listed = keptAliases.some((a) => a.toLowerCase() === up.toLowerCase());
+        if (!listed) (fields._alias_add = fields._alias_add || []).push(up);
+      }
       return;
     }
     fields[change.field] = result;
@@ -144,13 +173,16 @@ export function batchFields(changes) {
       if (added > 0) summaries.push({ field: c.field_label || c.field, desc: `+${added} ${c.field === 'urls' ? 'URLs' : 'aliases'} merged` });
       continue;
     }
-    const choice = smartDefault(c.local_value, c.upstream_value);
+    const choice = c.prefer_local ? 'local' : smartDefault(c.local_value, c.upstream_value);
     const result = choice === 'upstream' ? c.upstream_value : c.local_value;
     const local = asText(c.local_value); const text = asText(result);
     if (text === local) {
       if (type === 'name' && choice !== 'upstream' && c.upstream_value) {
-        (fields._alias_add = fields._alias_add || []).push(String(c.upstream_value));
-        summaries.push({ field: 'Alias', desc: `+ "${c.upstream_value}"` });
+        const listed = (fields.aliases || []).some((a) => a.toLowerCase() === String(c.upstream_value).toLowerCase());
+        if (!listed && !(changes.some((o) => o.field === 'aliases' && (o.local_value || []).some((a) => String(a).toLowerCase() === String(c.upstream_value).toLowerCase())))) {
+          (fields._alias_add = fields._alias_add || []).push(String(c.upstream_value));
+          summaries.push({ field: 'Alias', desc: `+ "${c.upstream_value}"` });
+        }
       }
       continue;
     }

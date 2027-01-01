@@ -10,7 +10,7 @@ import { relativeUrl } from '../../util.js';
 import { registerDetail } from '../registry.js';
 import { ExtLink, stashboxBase } from './common.js';
 import { resolveRec, dismissRec } from './actions.js';
-import { filterRealChanges, initialRows, collectFields, quickSelect, checkAliases, isRealNameConflict, friendlyApplyError } from './upstreamlogic.js';
+import { filterRealChanges, applyWesternPreference, preferWesternFrom, initialRows, collectFields, quickSelect, checkAliases, isRealNameConflict, friendlyApplyError } from './upstreamlogic.js';
 import { FieldList, QuickBar, Notice, askNameConflict } from './upstreamui.js';
 
 const KINDS = {
@@ -51,7 +51,7 @@ export function DismissMenu({ rec, label, onDone, busy }) {
     <${Menu} label="More dismiss options" icon="more" items=${[{ label, icon: 'x', onClick: () => run(true) }]} />`;
 }
 
-function Editor({ rec, kind, normalize, onDone }) {
+function Editor({ rec, kind, normalize, preferWestern, onDone }) {
   const { env } = useAppContext();
   const d = rec.details || {};
   const pending = rec.status === 'pending';
@@ -59,7 +59,7 @@ function Editor({ rec, kind, normalize, onDone }) {
   const status = d.upstream_status || 'active';
   const relink = d.relink || null;
   const needsRelink = status === 'merged' && Array.isArray(relink && relink.stash_ids_after_relink) && relink.stash_ids_after_relink.length > 0;
-  const changes = useMemo(() => filterRealChanges(d.changes), [rec.id]);
+  const changes = useMemo(() => applyWesternPreference(filterRealChanges(d.changes), preferWestern && kind.noun === 'performer'), [rec.id]);
   const [rows, setRows] = useState(() => initialRows(changes, normalize));
   const [errors, setErrors] = useState([]);
   const [working, setWorking] = useState('');
@@ -185,10 +185,12 @@ function Editor({ rec, kind, normalize, onDone }) {
 function UpstreamDetail({ rec, onDone }) {
   const kind = KINDS[rec.type];
   const settings = useApi('/recommendations/settings', { ttl: 300000 });
+  const main = useApi('/settings', { ttl: 300000 });
   const normalize = !(settings.data && settings.data.settings && settings.data.settings.normalize_enum_display === false);
-  const ready = !settings.loading || !!settings.data || !!settings.error;
+  const preferWestern = preferWesternFrom(main.data);
+  const ready = (!settings.loading || !!settings.data || !!settings.error) && (!main.loading || !!main.data || !!main.error);
   if (!ready) return html`<div class="ss2-stack"><${Skeleton} h=${60} /><${Skeleton} h=${160} /><${Skeleton} h=${160} /></div>`;
-  return html`<${Editor} key=${rec.id} rec=${rec} kind=${kind} normalize=${normalize} onDone=${onDone} />`;
+  return html`<${Editor} key=${rec.id} rec=${rec} kind=${kind} normalize=${normalize} preferWestern=${preferWestern} onDone=${onDone} />`;
 }
 
 for (const t of Object.keys(KINDS)) registerDetail(t, UpstreamDetail);

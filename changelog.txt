@@ -1,5 +1,10 @@
 ## 2027-01-01
 
+### 0.42.9 (plugin)
+- Feature (new layout): with "Prefer Western Names" on, a performer name change that would replace a Latin-script name
+  with a non-Latin one is not applied; the local name stays and the upstream name is added as an alias instead.
+  Applies to the editor, "Keep/Take upstream for every field" and Bulk accept.
+
 ### 0.42.8 (plugin)
 - Fix (new layout): performer and scene images in the Review list were blank when Stash was opened through a different
   address than the one the sidecar knows (for example remotely); Stash media URLs are now always made relative.
