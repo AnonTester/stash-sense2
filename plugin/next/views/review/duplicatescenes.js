@@ -8,7 +8,7 @@ import { toast, toastError, confirm } from '../../ui/overlay.js';
 import { relativeUrl } from '../../util.js';
 import { duration as fmtDuration, bytes } from '../../format.js';
 import { registerDetail } from '../registry.js';
-import { ExtLink, List, Fact } from './common.js';
+import { ExtLink, List, Fact, scenePreview } from './common.js';
 
 const pctOf = (v) => { const n = Number(v || 0); return n <= 1 ? n * 100 : n; };
 const tone = (p) => (p >= 80 ? 'ok' : p >= 60 ? 'warn' : 'neutral');
@@ -35,7 +35,7 @@ function SceneCard({ id, scene, fallback, match, children, isSource, checkbox })
   const title = (scene && scene.title) || fb.title || `Scene ${id}`;
   const conf = match ? pctOf(match.confidence) : null;
   return html`<div class=${`ss2-scene-card ${isSource ? 'is-source' : ''}`}>
-    <${Thumb} src=${relativeUrl(scene && scene.paths && scene.paths.screenshot)} ratio="16 / 9" fallback="film" class="ss2-compare-thumb" />
+    <${Thumb} src=${relativeUrl(scene && scene.paths && scene.paths.screenshot)} preview=${scenePreview(scene)} ratio="16 / 9" fallback="film" class="ss2-compare-thumb" />
     <div class="ss2-scene-card-head"><a class="ss2-compare-name" href=${`/scenes/${id}`} target="_blank" rel="noopener">${title}</a>${checkbox || null}</div>
     ${match ? html`<div class="ss2-row-wrap"><${Badge} tone=${tone(conf)}>${Math.round(conf)}% confidence<//>${match.reasoning && match.reasoning[0] ? html`<${Badge}>${match.reasoning[0]}<//>` : null}</div>` : null}
     <div class="ss2-facts">

@@ -176,6 +176,12 @@
 .ss2-thumb { position: relative; overflow: hidden; border-radius: 4px; background: var(--ss2-surface-3); flex: none; }
 .ss2-thumb.is-round { border-radius: 50%; }
 .ss2-thumb img { width: 100%; height: 100%; object-fit: contain; display: block; } /* never crop: the box already has the image's natural shape */
+.ss2-thumb.has-preview { cursor: pointer; }
+.ss2-thumb-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; opacity: 0; pointer-events: none; transition: opacity .2s ease; }
+.ss2-thumb.is-playing .ss2-thumb-video { opacity: 1; }
+.ss2-thumb-play { position: absolute; right: 6px; bottom: 6px; width: 26px; height: 26px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.62); color: #fff; pointer-events: none; opacity: .85; }
+.ss2-thumb.is-playing .ss2-thumb-play { opacity: .5; }
+@media (hover: hover) { .ss2-thumb.has-preview:hover .ss2-thumb-play { opacity: .5; } }
 .ss2-thumb-fallback { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--ss2-faint); }
 .ss2-skel { display: block; background: linear-gradient(90deg, var(--ss2-surface-2), var(--ss2-surface-3), var(--ss2-surface-2)); background-size: 200% 100%; animation: ss2-shimmer 1.4s infinite; border-radius: 6px; }
 @keyframes ss2-shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }

@@ -1,5 +1,9 @@
 ## 2027-01-01
 
+### 0.45.3 (plugin)
+- Fix (new layout): scene covers in duplicate scenes, the Stash-box tagger and upstream scene changes play the scene's preview
+  video again (hover with a mouse, tap or Enter elsewhere), as in the classic layout.
+
 ### 0.45.2 (plugin)
 - Fix (new layout): "Back to Stash" no longer flashes while the page loads; it is shown or hidden from the first frame, based on the Stash bar setting.
 

@@ -7,11 +7,11 @@ import { toast, toastError } from '../../ui/overlay.js';
 import { duration as fmtDuration } from '../../format.js';
 import { registerDetail } from '../registry.js';
 import { dismissRec } from './actions.js';
-import { ExtLink, List, Fact, stashboxBase, sceneImg } from './common.js';
+import { ExtLink, List, Fact, stashboxBase, sceneImg, scenePreview } from './common.js';
 
-function Side({ title, img, scene, children }) {
+function Side({ title, img, preview, scene, children }) {
   return html`<div class="ss2-compare-side"><h4 class="ss2-compare-title">${title}</h4>
-    <${Thumb} src=${img} ratio="16 / 9" fallback="film" class="ss2-compare-thumb" />
+    <${Thumb} src=${img} preview=${preview} ratio="16 / 9" fallback="film" class="ss2-compare-thumb" />
     ${scene}<div class="ss2-facts">${children}</div></div>`;
 }
 
@@ -49,7 +49,7 @@ function FingerprintDetail({ rec, busy, onDismiss, onDone }) {
     ${d.duration_mismatch ? html`<div class="ss2-note ss2-note-warn">${`The local file is ${d.duration_local ? fmtDuration(d.duration_local) : 'unknown'}, but this scene's typical duration is ${d.canonical_duration_remote ? fmtDuration(d.canonical_duration_remote) : 'unknown'}${d.canonical_duration_submissions ? ` (${d.canonical_duration_submissions} submissions)` : ''}. It may be a different cut of the same scene.`}</div>` : null}
 
     <div class="ss2-compare">
-      <${Side} title="Your scene" img=${sceneImg(ls)} scene=${html`<a class="ss2-compare-name" href=${`/scenes/${sceneId}`} target="_blank" rel="noopener">${d.local_scene_title || 'Unknown'}</a>`}>
+      <${Side} title="Your scene" img=${sceneImg(ls)} preview=${scenePreview(ls)} scene=${html`<a class="ss2-compare-name" href=${`/scenes/${sceneId}`} target="_blank" rel="noopener">${d.local_scene_title || 'Unknown'}</a>`}>
         ${local.loading && !ls ? html`<${Skeleton} h=${14} />` : null}
         <${Fact} label="Studio">${ls && ls.studio ? html`<${ExtLink} href=${`/studios/${ls.studio.id}`}>${ls.studio.name}<//>` : null}<//>
         <${Fact} label="Performers">${ls && (ls.performers || []).length ? html`<${List} items=${ls.performers.map((p) => html`<${ExtLink} href=${`/performers/${p.id}`}>${p.name}<//>`)} />` : null}<//>

@@ -20,4 +20,5 @@ export function Fact({ label, children }) {
   return html`<div class="ss2-fact"><span class="ss2-fact-label">${label}</span><span class="ss2-fact-value">${children}</span></div>`;
 }
 
+export const scenePreview = (scene) => relativeUrl(scene && scene.paths && scene.paths.preview) || null;
 export const sceneImg = (scene) => relativeUrl(scene && scene.paths && scene.paths.screenshot);

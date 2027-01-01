@@ -118,14 +118,49 @@ export function Field({ label, hint, children }) {
 }
 
 // Image with a graceful fallback glyph instead of a broken-image icon.
-export function Thumb({ src: rawSrc, alt = '', ratio = '1 / 1', round = false, fallback = 'image', class: cls, size }) {
+// Only one preview plays at a time.
+let playingPreview = null; // { token, stop } of the preview that is playing
+
+export function Thumb({ src: rawSrc, alt = '', ratio = '1 / 1', round = false, fallback = 'image', class: cls, size, preview: rawPreview }) {
   const src = rawSrc && isStashAsset(rawSrc) ? relativeUrl(rawSrc) : rawSrc; // Stash media must never keep a LAN address
+  const preview = rawPreview && isStashAsset(rawPreview) ? relativeUrl(rawPreview) : rawPreview;
   const [failed, setFailed] = useState(false);
+  const [previewFailed, setPreviewFailed] = useState(false);
+  const [playing, setPlaying] = useState(false);
+  const video = useRef(null);
+  const token = useRef({}).current; // identifies this thumb among all of them
   useEffect(() => setFailed(false), [src]);
+  useEffect(() => { setPreviewFailed(false); setPlaying(false); }, [preview]);
+  useEffect(() => () => { if (playingPreview && playingPreview.token === token) playingPreview = null; }, []);
   const style = { aspectRatio: ratio, ...(size ? { width: typeof size === 'number' ? `${size}px` : size } : null) };
-  return html`<div class=${cx('ss2-thumb', round && 'is-round', cls)} style=${style}>
+
+  function stop() {
+    const v = video.current; if (v) { v.pause(); try { v.currentTime = 0; } catch { /* not loaded yet */ } }
+    setPlaying(false); if (playingPreview && playingPreview.token === token) playingPreview = null;
+  }
+  const start = () => {
+    const v = video.current; if (!v) return;
+    if (playingPreview && playingPreview.token !== token) playingPreview.stop();
+    if (!v.getAttribute('src')) v.setAttribute('src', preview); // loaded on first use, not with the list
+    playingPreview = { token, stop }; setPlaying(true);
+    const p = v.play(); if (p && p.catch) p.catch(() => { setPlaying(false); });
+  };
+  const canPreview = !!preview && !previewFailed && !failed;
+  const reduceMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const interactive = canPreview ? {
+    role: 'button', tabIndex: 0, 'aria-label': playing ? 'Stop preview' : 'Play preview', 'aria-pressed': playing ? 'true' : 'false',
+    onPointerEnter: (e) => { if (e.pointerType === 'mouse' && !reduceMotion) start(); },
+    onPointerLeave: (e) => { if (e.pointerType === 'mouse') stop(); },
+    onClick: () => { if (playing) stop(); else start(); },
+    onKeyDown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (playing) stop(); else start(); } },
+    onBlur: stop,
+  } : null;
+
+  return html`<div class=${cx('ss2-thumb', round && 'is-round', canPreview && 'has-preview', playing && 'is-playing', cls)} style=${style} ...${interactive}>
     ${src && !failed ? html`<img src=${src} alt=${alt} loading="lazy" decoding="async" onError=${() => setFailed(true)} />`
       : html`<span class="ss2-thumb-fallback"><${Icon} name=${fallback} size=${22} /></span>`}
+    ${canPreview ? html`<video ref=${video} class="ss2-thumb-video" muted loop playsinline preload="none" aria-hidden="true" onError=${() => { setPreviewFailed(true); setPlaying(false); }}></video>
+      <span class="ss2-thumb-play" aria-hidden="true"><${Icon} name=${playing ? 'pause' : 'play'} size=${14} /></span>` : null}
   </div>`;
 }
 
