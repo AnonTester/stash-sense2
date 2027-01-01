@@ -49,4 +49,7 @@ jobs:
           python-version: "3.11"
       - run: pip install pip-audit
       - name: Audit CI dependencies
-        run: pip-audit -r requirements.ci.txt
+        # GHSA-rr9w-vmjp-9cg9 (CVE-2026-137940): Pillow ImageMath divide/modulo crash.
+        # No fixed release exists yet (13.0.0 is the newest) and the code never uses
+        # ImageMath. Drop this ignore once a patched Pillow is out and the pin is raised.
+        run: pip-audit -r requirements.ci.txt --ignore-vuln GHSA-rr9w-vmjp-9cg9
