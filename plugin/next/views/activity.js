@@ -57,9 +57,11 @@ function JobRow({ job, types, onStop, onCancel, onRetry }) {
   </div>`;
 }
 
+const HISTORY_PAGE = 15;
+
 export function Activity() {
   const status = useApi('/queue/status', { ttl: 0, poll: 3000 });
-  const jobsRes = useApi(`/queue${qs({ limit: 60 })}`, { ttl: 0, poll: 5000 });
+  const jobsRes = useApi(`/queue${qs({ limit: 1000 })}`, { ttl: 0, poll: 5000 });
   const typesRes = useApi('/queue/types', { ttl: 300000 });
   const schedRes = useApi('/queue/schedules', { ttl: 30000 });
   const [tab, setTab] = useState('jobs');
@@ -69,6 +71,11 @@ export function Activity() {
   const running = jobs.filter((j) => j.status === 'running');
   const queued = jobs.filter((j) => j.status === 'queued');
   const history = jobs.filter((j) => j.status !== 'running' && j.status !== 'queued');
+  const [page, setPage] = useState(0);
+  const pages = Math.max(1, Math.ceil(history.length / HISTORY_PAGE));
+  const pageNo = Math.min(page, pages - 1); // the list can shrink (clear, or a job starting) while a later page is open
+  const goPage = (e, n) => { const list = e.currentTarget.closest('nav').previousElementSibling; setPage(n); setTimeout(() => list && list.scrollIntoView({ block: 'start' }), 0); };
+  const pageJobs = history.slice(pageNo * HISTORY_PAGE, (pageNo + 1) * HISTORY_PAGE);
   // Types just started from here count as active right away, before the job list has refreshed.
   const [justStarted, setJustStarted] = useState(() => new Set());
   const activeTypes = new Set([...running, ...queued].map((j) => j.type));
@@ -120,7 +127,12 @@ export function Activity() {
         <${Section} title="History" action=${history.length ? html`<${Button} size="sm" variant="ghost" icon="trash" busy=${clearing} onClick=${clearHistory}>Clear<//>` : null}>
           ${jobsRes.loading && !jobs.length ? html`<${Skeleton} h=${80} r="14px" />`
             : !history.length ? html`<p class="ss2-muted">No finished jobs yet.</p>`
-            : html`<div class="ss2-joblist">${history.map((j) => html`<${JobRow} key=${j.id} job=${j} types=${types} onStop=${stop} onCancel=${cancel} onRetry=${retry} />`)}</div>`}
+            : html`<div class="ss2-joblist">${pageJobs.map((j) => html`<${JobRow} key=${j.id} job=${j} types=${types} onStop=${stop} onCancel=${cancel} onRetry=${retry} />`)}</div>
+              ${pages > 1 ? html`<nav class="ss2-pager" aria-label="History pages">
+                <${Button} size="sm" variant="secondary" icon="chevron-left" disabled=${pageNo === 0} onClick=${(e) => goPage(e, pageNo - 1)}>Newer<//>
+                <span class="ss2-muted ss2-small" aria-live="polite">${pageNo * HISTORY_PAGE + 1}\u2013${Math.min(history.length, (pageNo + 1) * HISTORY_PAGE)} of ${history.length}</span>
+                <${Button} size="sm" variant="secondary" disabled=${pageNo >= pages - 1} onClick=${(e) => goPage(e, pageNo + 1)}>Older <${Icon} name="chevron-right" size=${16} /><//>
+              </nav>` : null}`}
         <//>
       </div>`}
   </div>`;

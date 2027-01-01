@@ -8,7 +8,14 @@ export function relativeUrl(url) {
 // Stash's own media (performer/scene/studio/tag/gallery images). The sidecar stores these with ITS OWN idea of Stash's
 // address (often a LAN one), which the browser may not reach, so they must be made relative; stash-box images are external.
 export function isStashAsset(url) {
-  try { return /^\/(performer|scene|studio|tag|image|gallery|group|movie)\/[^/]+\//.test(new URL(url, 'http://x').pathname); } catch { return false; }
+  try {
+    const path = new URL(url, 'http://x').pathname;
+    // Exact Stash media routes only: other sites also use /performer/<n>/... paths (e.g. CDNs), which must stay external.
+    return /^\/(performer|studio|tag|group|movie)\/\d+\/(image|frontimage|backimage)$/.test(path)
+      || /^\/scene\/\d+\/(screenshot|preview|webp|stream[^/]*|vtt\/[^/]+|sprite|caption)$/.test(path)
+      || /^\/image\/\d+\/(thumbnail|preview|image)$/.test(path)
+      || /^\/gallery\/\d+\/(cover|preview)$/.test(path);
+  } catch { return false; }
 }
 
 // Any image URL from a recommendation: Stash media goes relative, external images get their thumbnail variant.

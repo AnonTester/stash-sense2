@@ -1,5 +1,11 @@
 ## 2027-01-01
 
+### 0.42.10 (plugin)
+- Fix (new layout): 0.42.8 rewrote some external image addresses (for example ThePornDB's) as if they were Stash media,
+  so those images broke; only Stash's own media routes are made relative now.
+- Fix (new layout): duplicate scene, duplicate file and duplicate performer rows in Review now show an image.
+- Change (new layout): Activity history is paged (15 per page) instead of one long list.
+
 ### 0.42.9 (plugin)
 - Feature (new layout): with "Prefer Western Names" on, a performer name change that would replace a Latin-script name
   with a non-Latin one is not applied; the local name stays and the upstream name is added as an alias instead.

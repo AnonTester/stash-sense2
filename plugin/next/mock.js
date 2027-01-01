@@ -70,6 +70,7 @@ export function createMock() {
     { id: 3, type: 'scene_face_match', status: 'running', items_total: 200, items_processed: 64, progress_label: 'Face Recommendations', triggered_by: 'user', created_at: iso(5) },
     { id: 2, type: 'duplicate_scenes', status: 'completed', items_total: 120, items_processed: 120, triggered_by: 'schedule', created_at: iso(300), completed_at: iso(290) },
     { id: 1, type: 'upstream_performer_changes', status: 'failed', error_message: 'Connection refused', items_total: 0, items_processed: 0, triggered_by: 'user', created_at: iso(900), completed_at: iso(899) }];
+  for (let i = 0; i < 40; i++) jobs.push({ id: 10 + i, type: i % 2 ? 'duplicate_scenes' : 'scene_face_match', status: i % 7 === 0 ? 'failed' : 'completed', items_total: 50, items_processed: 50, triggered_by: 'schedule', created_at: iso(1000 + i * 60), completed_at: iso(990 + i * 60) });
   const queue = { queued: 0, running: 1, running_jobs: [{ id: 1, type: 'scene_face_match', status: 'running', progress_label: 'Face Recommendations', items_total: 200, items_processed: 64 }] };
 
   function counts() {

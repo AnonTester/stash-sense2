@@ -43,7 +43,7 @@ export const TYPE_META = {
       const src = d.source_summary || d.scene_a_summary || {};
       return { title: src.title || `Scene ${d.source_scene_id || d.scene_a_id || r.target_id}`,
         subtitle: d.match_count ? `${d.match_count} possible ${d.match_count === 1 ? 'duplicate' : 'duplicates'}` : '',
-        image: null, badges: [] };
+        image: (d.source_scene_id || d.scene_a_id) ? `/scene/${d.source_scene_id || d.scene_a_id}/screenshot` : null, badges: [] };
     },
   }),
   duplicate_scene_files: base({
@@ -51,7 +51,7 @@ export const TYPE_META = {
     blurb: 'Scenes with more than one video file. Keep the best one and delete the rest to free space.',
     summarize: (r) => {
       const d = r.details || {};
-      return { title: d.scene_title || d.title || `Scene ${r.target_id}`, subtitle: d.file_count ? `${d.file_count} files` : '', image: null, badges: [] };
+      return { title: d.scene_title || d.title || `Scene ${r.target_id}`, subtitle: d.file_count ? `${d.file_count} files` : '', image: (d.scene_id || r.target_id) ? `/scene/${d.scene_id || r.target_id}/screenshot` : null, badges: [] };
     },
   }),
   upstream_performer_changes: base({
@@ -71,7 +71,7 @@ export const TYPE_META = {
     blurb: 'Performers in your library that are probably the same person.',
     summarize: (r) => {
       const d = r.details || {};
-      return { title: [d.performer_a_name || d.name_a, d.performer_b_name || d.name_b].filter(Boolean).join(' / ') || `Performers ${r.target_id}`, subtitle: '', image: null, badges: [] };
+      return { title: [d.performer_a_name || d.name_a, d.performer_b_name || d.name_b].filter(Boolean).join(' / ') || `Performers ${r.target_id}`, subtitle: '', image: ((d.performers || [])[0] || {}).image_path || null, badges: [] };
     },
   }),
   upstream_scene_changes: base({
