@@ -1,0 +1,20 @@
+<!doctype html>
+<!-- Local development harness: serves the Next UI without Stash, against the synthetic mock sidecar.
+     python3 -m http.server 8099 --directory plugin   then open http://localhost:8099/next/dev/index.html -->
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Stash Sense 2 dev</title>
+<link rel="stylesheet" href="../ui/tokens.css"><link rel="stylesheet" href="../ui/app.css">
+<style>body{margin:0;background:#0d1117}</style></head>
+<body><div id="app"></div>
+<script type="module">
+  import { mount } from '../app.js';
+  import { createMock } from '../mock.js';
+  const mock = createMock();
+  window.__mock = mock;
+  const cmp = (a, b) => { const pa = String(a).split('.').map(Number), pb = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) { const d = (pa[i] || 0) - (pb[i] || 0); if (d) return d; } return 0; };
+  mount(document.getElementById('app'), {
+    runOp: async () => { throw new Error('no proxy in dev harness'); }, sidecarUrl: '', mock, branding: 'Stash',
+    pluginVersion: '0.42.0-dev', minSidecarVersion: '0.35.0', compareVersions: cmp,
+    logoUrl: '../../logo/stash-sense-logo.svg', switchToClassic: () => alert('switch to classic'),
+  });
+</script></body></html>

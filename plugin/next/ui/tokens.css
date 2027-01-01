@@ -1,0 +1,67 @@
+/* Design tokens for the Next UI. Everything is scoped under .ss2-root so nothing leaks into Stash. */
+.ss2-root {
+  --ss2-bg: #0d1117;
+  --ss2-surface: #151b23;
+  --ss2-surface-2: #1b232d;
+  --ss2-surface-3: #232d3a;
+  --ss2-border: #2a3543;
+  --ss2-border-strong: #3a4859;
+  --ss2-text: #e7edf4;
+  --ss2-muted: #93a1b3;
+  --ss2-faint: #667487;
+  --ss2-accent: #8b9bff;
+  --ss2-accent-strong: #6d7dff;
+  --ss2-accent-bg: rgba(139, 155, 255, 0.14);
+  --ss2-accent-fg: #0b0f1a;
+  --ss2-ok: #4cc38a;
+  --ss2-ok-bg: rgba(76, 195, 138, 0.15);
+  --ss2-warn: #e6b450;
+  --ss2-warn-bg: rgba(230, 180, 80, 0.15);
+  --ss2-danger: #ff7b72;
+  --ss2-danger-bg: rgba(255, 123, 114, 0.15);
+  --ss2-info: #6cb6ff;
+  --ss2-info-bg: rgba(108, 182, 255, 0.15);
+  --ss2-shadow: 0 8px 30px rgba(0, 0, 0, 0.45);
+  --ss2-radius: 14px;
+  --ss2-radius-sm: 10px;
+  --ss2-rail-w: 232px;
+  --ss2-bar-h: 64px;
+  --ss2-font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  color-scheme: dark;
+}
+.ss2-root[data-theme="light"] {
+  --ss2-bg: #f4f6fa;
+  --ss2-surface: #ffffff;
+  --ss2-surface-2: #f0f3f8;
+  --ss2-surface-3: #e5eaf2;
+  --ss2-border: #dbe2ec;
+  --ss2-border-strong: #c3cddb;
+  --ss2-text: #17202c;
+  --ss2-muted: #5b6b7f;
+  --ss2-faint: #8593a5;
+  --ss2-accent: #4456e8;
+  --ss2-accent-strong: #2f41d4;
+  --ss2-accent-bg: rgba(68, 86, 232, 0.10);
+  --ss2-accent-fg: #ffffff;
+  --ss2-ok: #1a8f5a;
+  --ss2-ok-bg: rgba(26, 143, 90, 0.12);
+  --ss2-warn: #a26b00;
+  --ss2-warn-bg: rgba(162, 107, 0, 0.12);
+  --ss2-danger: #cf2e2e;
+  --ss2-danger-bg: rgba(207, 46, 46, 0.10);
+  --ss2-info: #1668c7;
+  --ss2-info-bg: rgba(22, 104, 199, 0.10);
+  --ss2-shadow: 0 8px 30px rgba(20, 30, 50, 0.16);
+  color-scheme: light;
+}
+@media (prefers-color-scheme: light) {
+  .ss2-root[data-theme="auto"] {
+    --ss2-bg: #f4f6fa; --ss2-surface: #ffffff; --ss2-surface-2: #f0f3f8; --ss2-surface-3: #e5eaf2;
+    --ss2-border: #dbe2ec; --ss2-border-strong: #c3cddb; --ss2-text: #17202c; --ss2-muted: #5b6b7f; --ss2-faint: #8593a5;
+    --ss2-accent: #4456e8; --ss2-accent-strong: #2f41d4; --ss2-accent-bg: rgba(68, 86, 232, 0.10); --ss2-accent-fg: #ffffff;
+    --ss2-ok: #1a8f5a; --ss2-ok-bg: rgba(26, 143, 90, 0.12); --ss2-warn: #a26b00; --ss2-warn-bg: rgba(162, 107, 0, 0.12);
+    --ss2-danger: #cf2e2e; --ss2-danger-bg: rgba(207, 46, 46, 0.10); --ss2-info: #1668c7; --ss2-info-bg: rgba(22, 104, 199, 0.10);
+    --ss2-shadow: 0 8px 30px rgba(20, 30, 50, 0.16);
+    color-scheme: light;
+  }
+}

@@ -7540,6 +7540,9 @@
     const route = SS.getRoute();
     if (route.type !== 'plugin') return;
 
+    // The optional new UI (next/boot.js) owns this page when the user switched to it.
+    if (typeof SS.isNextUiActive === 'function' && SS.isNextUiActive()) return;
+
     // Check if already injected
     if (document.getElementById('ss-recommendations')) {
       console.log('[Stash Sense] Dashboard already injected');

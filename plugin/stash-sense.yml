@@ -1,6 +1,6 @@
 name: Stash Sense 2
 description: ML-powered performer identification and library curation for Stash
-version: 0.41.1
+version: 0.42.0
 url: https://github.com/AnonTester/stash-sense2
 
 ui:
@@ -10,11 +10,15 @@ ui:
     - stash-sense-settings.js
     - stash-sense-operations.js
     - stash-sense.js
+    - next/boot.js
   css:
     - stash-sense.css
   # Serves userscripts/ at /plugin/stash-sense2/assets/userscripts/ so a
   # userscript manager can install stash-sense2-identify.user.js from, and
   # auto-update against, Stash itself.
+  #
+  # Serves next/ at /plugin/stash-sense2/assets/next/ -- the optional "new UI"
+  # (ES modules + CSS, loaded on demand by next/boot.js; classic UI unaffected).
   #
   # Serves logo/ at /plugin/stash-sense2/assets/logo/ -- the header logo
   # and favicon/apple-touch-icon swap (stash-sense-core.js) both read from
@@ -22,6 +26,7 @@ ui:
   assets:
     /userscripts: userscripts
     /logo: logo
+    /next: next
 
 settings:
   sidecarUrl:

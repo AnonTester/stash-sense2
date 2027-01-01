@@ -1,0 +1,146 @@
+// Shared presentational components. Purely visual: no data fetching in here.
+import { html, useState, useRef, useEffect } from '../vendor/index.js';
+import { Icon } from './icons.js';
+
+export const cx = (...parts) => parts.filter(Boolean).join(' ');
+
+export function Button({ variant = 'secondary', size = 'md', busy = false, icon, children, class: cls, disabled, ...rest }) {
+  return html`<button class=${cx('ss2-btn', `ss2-btn-${variant}`, size === 'sm' && 'ss2-btn-sm', busy && 'is-busy', cls)}
+      disabled=${disabled || busy} aria-busy=${busy ? 'true' : null} ...${rest}>
+    ${busy ? html`<span class="ss2-spinner ss2-spinner-sm" aria-hidden="true"></span>` : icon ? html`<${Icon} name=${icon} size=${size === 'sm' ? 16 : 18} />` : null}
+    ${children != null && children !== false ? html`<span class="ss2-btn-label">${children}</span>` : null}
+  </button>`;
+}
+
+export function IconButton({ icon, label, class: cls, ...rest }) {
+  return html`<button class=${cx('ss2-icon-btn', cls)} aria-label=${label} title=${label} ...${rest}><${Icon} name=${icon} /></button>`;
+}
+
+export function Badge({ tone = 'neutral', children, class: cls, title }) {
+  return html`<span class=${cx('ss2-badge', `ss2-badge-${tone}`, cls)} title=${title}>${children}</span>`;
+}
+
+export function Chip({ active, count, children, onClick, class: cls, ...rest }) {
+  return html`<button class=${cx('ss2-chip', active && 'is-active', cls)} aria-pressed=${active ? 'true' : 'false'} onClick=${onClick} ...${rest}>
+    ${children}${count != null ? html`<span class="ss2-chip-count">${count}</span>` : null}
+  </button>`;
+}
+
+// Segmented control: options = [{ value, label, count? }]
+export function Segmented({ value, options, onChange, label }) {
+  return html`<div class="ss2-seg" role="tablist" aria-label=${label}>
+    ${options.map((o) => html`<button role="tab" aria-selected=${o.value === value ? 'true' : 'false'}
+        class=${cx('ss2-seg-item', o.value === value && 'is-active')} onClick=${() => onChange(o.value)}>
+      ${o.label}${o.count != null ? html`<span class="ss2-seg-count">${o.count}</span>` : null}
+    </button>`)}
+  </div>`;
+}
+
+export function Card({ children, class: cls, as = 'div', ...rest }) {
+  const Tag = as;
+  return html`<${Tag} class=${cx('ss2-card', cls)} ...${rest}>${children}<//>`;
+}
+
+export function Section({ title, hint, action, children, class: cls }) {
+  return html`<section class=${cx('ss2-section', cls)}>
+    ${title || action ? html`<header class="ss2-section-head">
+      <div><h2>${title}</h2>${hint ? html`<p class="ss2-muted">${hint}</p>` : null}</div>
+      ${action ? html`<div class="ss2-section-action">${action}</div>` : null}
+    </header>` : null}
+    ${children}
+  </section>`;
+}
+
+export function Skeleton({ h = 16, w = '100%', r, class: cls }) {
+  return html`<span class=${cx('ss2-skel', cls)} style=${{ height: typeof h === 'number' ? `${h}px` : h, width: typeof w === 'number' ? `${w}px` : w, borderRadius: r }}></span>`;
+}
+
+export function ListSkeleton({ rows = 6 }) {
+  return html`<div class="ss2-list-skel" aria-hidden="true">${Array.from({ length: rows }, (_, i) => html`
+    <div class="ss2-skel-row" key=${i}><${Skeleton} h=${44} w=${44} r="10px" /><div class="ss2-skel-lines"><${Skeleton} h=${14} w="60%" /><${Skeleton} h=${12} w="35%" /></div></div>`)}</div>`;
+}
+
+export function Spinner({ size = 'md' }) {
+  return html`<span class=${cx('ss2-spinner', size === 'sm' && 'ss2-spinner-sm')} role="progressbar" aria-label="Loading"></span>`;
+}
+
+export function Empty({ icon = 'check', title, children, action }) {
+  return html`<div class="ss2-empty"><div class="ss2-empty-icon"><${Icon} name=${icon} size=${28} /></div>
+    <h3>${title}</h3>${children ? html`<p class="ss2-muted">${children}</p>` : null}${action || null}</div>`;
+}
+
+export function ErrorState({ error, onRetry, title = 'Something went wrong' }) {
+  return html`<div class="ss2-empty ss2-empty-error"><div class="ss2-empty-icon"><${Icon} name="alert" size=${28} /></div>
+    <h3>${title}</h3><p class="ss2-muted">${(error && error.message) || String(error || 'Unknown error')}</p>
+    ${onRetry ? html`<${Button} icon="refresh" onClick=${onRetry}>Try again<//>` : null}</div>`;
+}
+
+export function ProgressBar({ value, max = 100, label, tone = 'accent', indeterminate = false }) {
+  const pct = max > 0 ? Math.min(100, Math.max(0, (value / max) * 100)) : 0;
+  return html`<div class=${cx('ss2-progress', `ss2-progress-${tone}`, indeterminate && 'is-indeterminate')} role="progressbar"
+      aria-valuenow=${indeterminate ? null : Math.round(pct)} aria-valuemin="0" aria-valuemax="100" aria-label=${label}>
+    <div class="ss2-progress-bar" style=${indeterminate ? null : { width: `${pct}%` }}></div></div>`;
+}
+
+export function Switch({ checked, onChange, label, description, disabled }) {
+  return html`<label class=${cx('ss2-switch', disabled && 'is-disabled')}>
+    <span class="ss2-switch-text"><span class="ss2-switch-label">${label}</span>${description ? html`<span class="ss2-muted ss2-switch-desc">${description}</span>` : null}</span>
+    <input type="checkbox" role="switch" checked=${!!checked} disabled=${disabled} onChange=${(e) => onChange(e.currentTarget.checked)} />
+    <span class="ss2-switch-track" aria-hidden="true"><span class="ss2-switch-thumb"></span></span>
+  </label>`;
+}
+
+export function Checkbox({ checked, onChange, children, disabled, indeterminate }) {
+  const ref = useRef(null);
+  useEffect(() => { if (ref.current) ref.current.indeterminate = !!indeterminate; }, [indeterminate]);
+  return html`<label class=${cx('ss2-check', disabled && 'is-disabled')}>
+    <input type="checkbox" ref=${ref} checked=${!!checked} disabled=${disabled} onChange=${(e) => onChange(e.currentTarget.checked)} />
+    <span class="ss2-check-box" aria-hidden="true"><${Icon} name="check" size=${14} /></span>
+    ${children != null ? html`<span class="ss2-check-label">${children}</span>` : null}
+  </label>`;
+}
+
+export function Field({ label, hint, children }) {
+  return html`<label class="ss2-field"><span class="ss2-field-label">${label}</span>${children}${hint ? html`<span class="ss2-muted ss2-field-hint">${hint}</span>` : null}</label>`;
+}
+
+// Image with a graceful fallback glyph instead of a broken-image icon.
+export function Thumb({ src, alt = '', ratio = '1 / 1', round = false, fallback = 'image', class: cls, size }) {
+  const [failed, setFailed] = useState(false);
+  useEffect(() => setFailed(false), [src]);
+  const style = { aspectRatio: ratio, ...(size ? { width: typeof size === 'number' ? `${size}px` : size } : null) };
+  return html`<div class=${cx('ss2-thumb', round && 'is-round', cls)} style=${style}>
+    ${src && !failed ? html`<img src=${src} alt=${alt} loading="lazy" decoding="async" onError=${() => setFailed(true)} />`
+      : html`<span class="ss2-thumb-fallback"><${Icon} name=${fallback} size=${22} /></span>`}
+  </div>`;
+}
+
+export function Stat({ label, value, tone, hint, onClick, icon }) {
+  const Tag = onClick ? 'button' : 'div';
+  return html`<${Tag} class=${cx('ss2-stat', onClick && 'is-clickable', tone && `ss2-stat-${tone}`)} onClick=${onClick}>
+    ${icon ? html`<span class="ss2-stat-icon"><${Icon} name=${icon} /></span>` : null}
+    <span class="ss2-stat-value">${value}</span><span class="ss2-stat-label">${label}</span>${hint ? html`<span class="ss2-muted ss2-stat-hint">${hint}</span>` : null}
+  <//>`;
+}
+
+export function Kbd({ children }) { return html`<kbd class="ss2-kbd">${children}</kbd>`; }
+
+// Small dropdown menu anchored to its trigger: items = [{ label, icon, onClick, danger }]
+export function Menu({ label = 'More actions', icon = 'more', items, align = 'end' }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    const close = (e) => { if (!ref.current || !ref.current.contains(e.target)) setOpen(false); };
+    const esc = (e) => { if (e.key === 'Escape') setOpen(false); };
+    document.addEventListener('mousedown', close); document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', esc); };
+  }, [open]);
+  return html`<div class="ss2-menu" ref=${ref}>
+    <${IconButton} icon=${icon} label=${label} aria-haspopup="menu" aria-expanded=${open ? 'true' : 'false'} onClick=${() => setOpen(!open)} />
+    ${open ? html`<div class=${cx('ss2-menu-pop', align === 'start' && 'is-start')} role="menu">
+      ${items.filter(Boolean).map((it) => html`<button role="menuitem" class=${cx('ss2-menu-item', it.danger && 'is-danger')} disabled=${it.disabled}
+          onClick=${() => { setOpen(false); it.onClick(); }}>${it.icon ? html`<${Icon} name=${it.icon} size=${16} />` : null}${it.label}</button>`)}
+    </div>` : null}
+  </div>`;
+}

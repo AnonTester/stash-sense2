@@ -154,6 +154,13 @@ def main():
         result = handle_recommendations(mode, args, sidecar_url)
         if result is None:
             result = {"error": f"Unknown recommendations mode: {mode}"}
+    elif mode == "api":
+        result = proxy_request(sidecar_url, args.get("method"), args.get("path"), args.get("body"))
+    elif mode == "api_batch":
+        result = {"results": [
+            proxy_request(sidecar_url, r.get("method"), r.get("path"), r.get("body"))
+            for r in (args.get("requests") or [])[:50]
+        ]}
     else:
         result = {"error": f"Unknown mode: {mode}"}
 
@@ -737,6 +744,55 @@ def sidecar_delete(sidecar_url, endpoint, timeout=30):
         return {"error": "Request timed out"}
     except requests.RequestException as e:
         return {"error": f"Request failed: {e}"}
+
+
+# ==================== Generic sidecar passthrough (Next UI) ====================
+
+# Only the sidecar's own API route groups are reachable through the generic passthrough, so this plugin
+# exec can never be pointed at an arbitrary URL.
+PROXY_ALLOWED_PREFIXES = (
+    "/health", "/capabilities", "/database", "/release", "/system", "/local-performer-crop",
+    "/identify", "/recommendations", "/stash", "/stashbox", "/settings", "/queue", "/models",
+)
+PROXY_ALLOWED_METHODS = ("GET", "POST", "PUT", "DELETE")
+
+
+def _proxy_path_allowed(path):
+    if not isinstance(path, str) or not path.startswith("/") or path.startswith("//"):
+        return False
+    if ".." in path or "://" in path or "\\" in path:
+        return False
+    route = path.split("?", 1)[0]
+    return any(route == p or route.startswith(p + "/") for p in PROXY_ALLOWED_PREFIXES)
+
+
+def proxy_request(sidecar_url, method, path, body=None, timeout=120):
+    """Forward one request to the sidecar and return {"status": int, "data": parsed JSON}.
+
+    Unlike sidecar_get/post/put/delete this keeps the HTTP status and the error body intact, so the browser
+    side can tell a 409 conflict (which it shows to the user) from a 500.
+    """
+    method = (method or "GET").upper()
+    if method not in PROXY_ALLOWED_METHODS:
+        return {"status": 405, "data": {"detail": f"Method not allowed: {method}"}}
+    if not _proxy_path_allowed(path):
+        return {"status": 400, "data": {"detail": "Path not allowed"}}
+    try:
+        kwargs = {"timeout": timeout}
+        if method in ("POST", "PUT"):
+            kwargs["json"] = body if body is not None else {}
+        response = requests.request(method, f"{sidecar_url}{path}", **kwargs)
+        try:
+            data = response.json()
+        except ValueError:
+            data = {"detail": response.text or f"HTTP {response.status_code}"}
+        return {"status": response.status_code, "data": data}
+    except requests.ConnectionError:
+        return {"status": 502, "data": {"detail": "Connection refused - is Stash Sense running?"}}
+    except requests.Timeout:
+        return {"status": 504, "data": {"detail": "Request timed out"}}
+    except requests.RequestException as e:
+        return {"status": 502, "data": {"detail": f"Request failed: {e}"}}
 
 
 # ==================== Queue API Proxy ====================
