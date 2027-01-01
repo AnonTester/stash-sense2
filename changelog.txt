@@ -1,3 +1,9 @@
+## 2027-01-01
+
+### 0.42.0 (plugin)
+- New: optional redesigned dashboard for phone and desktop (Home, Review inbox, Identify, Activity, Library, Settings).
+  Switch with "Try the new UI" / "Classic layout"; the classic dashboard is unchanged and stays the default.
+
 ## 2026-12-27
 
 ### 0.50.5 (sidecar)

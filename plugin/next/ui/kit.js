@@ -82,10 +82,11 @@ export function ProgressBar({ value, max = 100, label, tone = 'accent', indeterm
     <div class="ss2-progress-bar" style=${indeterminate ? null : { width: `${pct}%` }}></div></div>`;
 }
 
-export function Switch({ checked, onChange, label, description, disabled }) {
+// `label` is shown next to the switch; `ariaLabel` names it for assistive tech when the label is shown elsewhere.
+export function Switch({ checked, onChange, label, ariaLabel, description, disabled }) {
   return html`<label class=${cx('ss2-switch', disabled && 'is-disabled')}>
-    <span class="ss2-switch-text"><span class="ss2-switch-label">${label}</span>${description ? html`<span class="ss2-muted ss2-switch-desc">${description}</span>` : null}</span>
-    <input type="checkbox" role="switch" checked=${!!checked} disabled=${disabled} onChange=${(e) => onChange(e.currentTarget.checked)} />
+    ${label || description ? html`<span class="ss2-switch-text"><span class="ss2-switch-label">${label}</span>${description ? html`<span class="ss2-muted ss2-switch-desc">${description}</span>` : null}</span>` : null}
+    <input type="checkbox" role="switch" aria-label=${ariaLabel || undefined} checked=${!!checked} disabled=${disabled} onChange=${(e) => onChange(e.currentTarget.checked)} />
     <span class="ss2-switch-track" aria-hidden="true"><span class="ss2-switch-thumb"></span></span>
   </label>`;
 }

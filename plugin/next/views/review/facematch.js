@@ -11,7 +11,7 @@ import { registerDetail } from '../registry.js';
 import { ExtLink } from './common.js';
 
 // Same link conventions as the classic card: catalogue source > local performer (+ StashDB) > stash-box.
-function candidateLinks(c) {
+export function candidateLinks(c) {
   const endpoint = c.endpoint || 'stashdb.org';
   const host = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return null; } };
   if (c.source) {

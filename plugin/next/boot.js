@@ -14,7 +14,11 @@
   const base = `/plugin/${SS.PLUGIN_ID}/assets/next/`;
   let mounted = null;
 
+  // ?ui=classic (used by "Apply in classic layout" deep links) keeps THIS page load classic without changing the
+  // saved preference; it is read once so in-app navigation inside the classic UI stays classic until a reload.
+  const forceClassic = new URLSearchParams(location.search).get('ui') === 'classic';
   function isActive() {
+    if (forceClassic) return false;
     try { return localStorage.getItem(KEY) === 'next' || new URLSearchParams(location.search).get('ui') === 'next'; } catch { return false; }
   }
   function setUi(value) {
@@ -67,6 +71,12 @@
         minSidecarVersion: SS.MIN_SIDECAR_VERSION,
         compareVersions: SS.compareVersions,
         logoUrl: SS.LOGO_SVG_URL,
+        stashGraphql: async (query, variables) => {
+          const r = await fetch('/graphql', { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ query, variables }) });
+          const j = await r.json();
+          if (j.errors && j.errors.length) throw new Error(j.errors[0].message);
+          return j.data;
+        },
         switchToClassic: () => setUi('classic'),
       });
       mounted = { app, host };
