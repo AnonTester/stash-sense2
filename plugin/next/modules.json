@@ -1,15 +1,17 @@
 {
  "api.js": "875d87a94d",
- "app.js": "0dcf560a98",
- "env.js": "7640e156ec",
+ "app.js": "c962f24470",
+ "env.js": "9ccaad0e75",
  "format.js": "1b833cdbf6",
  "mock.js": "d5e86f8f7b",
+ "prefs.js": "fcdb78f1c2",
  "router.js": "441f2dd444",
- "ui/app.css": "40c854e623",
+ "ui/app.css": "2b4f6dc4d0",
  "ui/hooks.js": "392812b267",
  "ui/icons.js": "0a51e7ec2a",
  "ui/kit.js": "83cccc7c54",
  "ui/overlay.js": "e98a9302e8",
+ "ui/stashtheme.js": "4e96e7f878",
  "ui/tokens.css": "b7e2bba454",
  "util.js": "16fd53df10",
  "vendor/hooks.js": "9fa1775d7c",
@@ -35,5 +37,5 @@
  "views/review/upstreamscene.js": "bce68ba494",
  "views/review/upstreamui.js": "d00feb8bfb",
  "views/review.js": "c108cc5833",
- "views/settings.js": "62b0ca2f53"
+ "views/settings.js": "8905ff3930"
 }

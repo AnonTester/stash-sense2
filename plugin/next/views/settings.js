@@ -91,22 +91,57 @@ function DisplayExtras() {
     <div class="ss2-setting-control"><${Switch} checked=${on} onChange=${set} ariaLabel="Tidy enum values" /></div></div><//>`;
 }
 
+const THEME_CHOICES = [
+  { value: 'stash', title: 'Stash theme', desc: 'Uses the colours Stash is showing, including a custom theme.', swatch: ['#202b33', '#30404d', '#137cbd'] },
+  { value: 'auto', title: 'Auto', desc: "Follows your device's light or dark setting.", swatch: ['#0d1117', '#f4f6fa', '#6d7dff'] },
+  { value: 'dark', title: 'Dark', desc: 'Always dark.', swatch: ['#0d1117', '#151b23', '#6d7dff'] },
+  { value: 'light', title: 'Light', desc: 'Always light.', swatch: ['#f4f6fa', '#ffffff', '#2f41d4'] },
+];
+
+/** Screen preferences kept in this browser (not sidecar settings). */
+function Appearance() {
+  const { prefs, setPref } = useAppContext();
+  return html`<${Card}>
+      <h3 class="ss2-card-title">Theme</h3>
+      <p class="ss2-muted ss2-small">Stash theme is the default: the dashboard takes its colours from Stash, so it matches whatever theme you use there.</p>
+      <div class="ss2-theme-opts" role="radiogroup" aria-label="Theme">
+        ${THEME_CHOICES.map((t) => html`<button key=${t.value} type="button" role="radio" aria-checked=${prefs.theme === t.value ? 'true' : 'false'} class="ss2-theme-opt" onClick=${() => setPref('theme', t.value)}>
+          <span class="ss2-theme-opt-title">${t.title}${prefs.theme === t.value ? html`<${Icon} name="check" size=${16} />` : null}</span>
+          <span class="ss2-muted ss2-small">${t.desc}</span>
+          <span class="ss2-theme-swatch" aria-hidden="true">${t.swatch.map((c) => html`<i style=${`background:${c}`}></i>`)}</span>
+        </button>`)}
+      </div>
+    <//>
+    <${Card}>
+      <h3 class="ss2-card-title">Stash navigation bar</h3>
+      <p class="ss2-muted ss2-small">Keep Stash's own bar visible above or below this dashboard, or hide it for more room and use "Back to Stash" in the menu instead. Set separately for wide screens and for phones.</p>
+      <div class="ss2-setting"><div class="ss2-setting-body"><div class="ss2-setting-title">Show Stash's top bar on desktop</div>
+        <div class="ss2-muted ss2-small">Wide screens (820 px and up).</div></div>
+        <div class="ss2-setting-control"><${Switch} checked=${prefs.barDesktop} onChange=${(v) => setPref('barDesktop', v)} ariaLabel="Show Stash's top bar on desktop" /></div></div>
+      <div class="ss2-setting"><div class="ss2-setting-body"><div class="ss2-setting-title">Show Stash's bottom bar on mobile</div>
+        <div class="ss2-muted ss2-small">Phones and other narrow screens.</div></div>
+        <div class="ss2-setting-control"><${Switch} checked=${prefs.barPhone} onChange=${(v) => setPref('barPhone', v)} ariaLabel="Show Stash's bottom bar on mobile" /></div></div>
+    <//>
+    <p class="ss2-muted ss2-small">Appearance settings apply to this browser only.</p>`;
+}
+
 export function Settings() {
   const { env, route, navigate } = useAppContext();
   const res = useApi('/settings', { ttl: 0 });
   const cats = (res.data && res.data.categories) || {};
   const ordered = Object.entries(cats).sort((a, b) => (a[1].order ?? 0) - (b[1].order ?? 0));
-  const sections = [...ordered.map(([id, c]) => ({ id, label: c.label })), { id: 'endpoints', label: 'Stash-box priority' }, { id: 'system', label: 'System and logs' }];
+  const sections = [...ordered.map(([id, c]) => ({ id, label: c.label })), { id: 'appearance', label: 'Appearance' }, { id: 'endpoints', label: 'Stash-box priority' }, { id: 'system', label: 'System and logs' }];
   const current = route.section && sections.some((s) => s.id === route.section) ? route.section : (sections[0] && sections[0].id);
   const cat = cats[current];
   return html`<div class="ss2-page"><div class="ss2-page-head"><div><h1>Settings</h1>
       <p class="ss2-muted">Saved as you change them.${res.data && res.data.hardware_tier ? ` Hardware tier: ${res.data.hardware_tier}.` : ''}</p></div></div>
-    ${res.loading && !res.data ? html`<${Skeleton} h=${260} r="14px" />` : res.error && !res.data ? html`<${ErrorState} error=${res.error} onRetry=${res.reload} />` : html`
+    ${res.loading && !res.data ? html`<${Skeleton} h=${260} r="14px" />` : res.error && !res.data ? html`<${ErrorState} error=${res.error} onRetry=${res.reload} /><${Appearance} />` : html`
     <div class="ss2-settings-layout">
       <nav class="ss2-subnav" aria-label="Settings sections">${sections.map((s) => html`<${Chip} key=${s.id} active=${current === s.id} onClick=${() => navigate({ section: s.id }, { replace: true })}>${s.label}<//>`)}</nav>
       <div class="ss2-settings-main">
         ${cat ? html`<${Card}><h3 class="ss2-card-title">${cat.label}</h3>${Object.entries(cat.settings).map(([id, s]) => html`<${SettingRow} key=${id} id=${id} s=${s} pluginVersion=${env.pluginVersion} onSaved=${res.reload} />`)}<//>` : null}
         ${current === 'display' ? html`<${DisplayExtras} />` : null}
+        ${current === 'appearance' ? html`<${Appearance} />` : null}
         ${current === 'endpoints' ? html`<${EndpointPriority} />` : null}
         ${current === 'system' ? html`<${Diagnostics} />` : null}
         <p class="ss2-muted ss2-small">The sidecar address is set in Stash under Settings, Plugins. Upstream field monitoring and endpoint enable/disable are still in the classic layout.</p>

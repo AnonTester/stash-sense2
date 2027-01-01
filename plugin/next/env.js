@@ -4,4 +4,4 @@ import { createContext } from './vendor/index.js';
 
 export const AppContext = createContext(null);
 
-export const STORAGE_KEYS = { ui: 'ss2.ui', theme: 'ss2.theme' };
+export const STORAGE_KEYS = { ui: 'ss2.ui', theme: 'ss2.theme', barDesktop: 'ss2.bar.desktop', barPhone: 'ss2.bar.phone' };

@@ -1,5 +1,11 @@
 ## 2027-01-01
 
+### 0.43.0 (plugin)
+- Feature (new layout): new Settings > Appearance. Theme can follow Stash ("Stash theme", now the default, takes its colours
+  from whatever theme Stash is showing) or stay Auto, Dark or Light. The theme switch moved out of the sidebar and menu.
+- Feature (new layout): keep Stash's own navigation bar visible (top bar on desktop, bottom bar on phones), each set
+  separately; hidden by default, in which case "Back to Stash" in the menu leaves the dashboard.
+
 ### 0.42.10 (plugin)
 - Fix (new layout): 0.42.8 rewrote some external image addresses (for example ThePornDB's) as if they were Stash media,
   so those images broke; only Stash's own media routes are made relative now.

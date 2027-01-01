@@ -7,7 +7,8 @@ import { useApi } from './ui/hooks.js';
 import { Icon } from './ui/icons.js';
 import { ModalHost, ToastHost, openModal } from './ui/overlay.js';
 import { Button, Badge, IconButton } from './ui/kit.js';
-import { safeGet, safeSet } from './util.js';
+import { loadPrefs, savePref } from './prefs.js';
+import { stashTokens } from './ui/stashtheme.js';
 import { Home } from './views/home.js';
 import { Review } from './views/review.js';
 import { Identify } from './views/identify.js';
@@ -27,9 +28,39 @@ const MOBILE_PRIMARY = ['home', 'review', 'identify', 'activity'];
 
 export function useAppContext() { return useContext(AppContext); }
 
+/**
+ * Room for Stash's own navigation bar when the user wants it kept: it is one element (`nav.top-nav`) that Stash puts at
+ * the top on wide screens and at the bottom on phones, so it is measured rather than assumed. Returns the space to leave.
+ */
+function useStashInsets(showWide, showNarrow) {
+  const [insets, setInsets] = useState({ top: 0, bottom: 0 });
+  useEffect(() => {
+    const mq = window.matchMedia('(min-width: 820px)'); // the same switch as this app's own rail/bottom bar
+    let ro = null; let observed = null; let timers = [];
+    const measure = () => {
+      const nav = document.querySelector('nav.top-nav, .navbar.fixed-top, .navbar.fixed-bottom');
+      if (nav && nav !== observed && window.ResizeObserver) { if (ro) ro.disconnect(); ro = new ResizeObserver(measure); ro.observe(nav); observed = nav; }
+      const show = mq.matches ? showWide : showNarrow;
+      let next = { top: 0, bottom: 0 };
+      if (show && nav) {
+        const r = nav.getBoundingClientRect();
+        if (r.height > 0) next = r.top > window.innerHeight / 2 ? { top: 0, bottom: Math.max(0, Math.round(window.innerHeight - r.top)) } : { top: Math.max(0, Math.round(r.bottom)), bottom: 0 };
+      }
+      setInsets((cur) => (cur.top === next.top && cur.bottom === next.bottom ? cur : next));
+    };
+    measure();
+    timers = [setTimeout(measure, 500), setTimeout(measure, 2500)]; // Stash draws its bar after the page has loaded
+    window.addEventListener('resize', measure);
+    if (mq.addEventListener) mq.addEventListener('change', measure);
+    return () => { timers.forEach(clearTimeout); window.removeEventListener('resize', measure); if (mq.removeEventListener) mq.removeEventListener('change', measure); if (ro) ro.disconnect(); };
+  }, [showWide, showNarrow]);
+  return insets;
+}
+
 function App({ env }) {
   const [route, setRoute] = useState(() => parseRoute(location.search));
-  const [theme, setThemeState] = useState(() => safeGet(STORAGE_KEYS.theme, 'auto'));
+  const [prefs, setPrefsState] = useState(loadPrefs);
+  const [seen, setSeen] = useState(0); // bumped when the tab regains focus, so the Stash theme is re-read if it was changed meanwhile
 
   // Navigation: pushes a history entry (or replaces it) and updates state; Back/Forward re-parse the URL.
   const navigate = useCallback((patch, { replace = false } = {}) => {
@@ -50,20 +81,33 @@ function App({ env }) {
 
   useEffect(() => { document.title = `Stash Sense 2 | ${env.branding || 'Stash'}`; }, []);
 
-  const setTheme = (t) => { setThemeState(t); safeSet(STORAGE_KEYS.theme, t); };
+  const setPref = useCallback((key, value) => { savePref(key, value); setPrefsState((p) => ({ ...p, [key]: value })); }, []);
+  useEffect(() => {
+    const bump = () => setSeen((n) => n + 1);
+    window.addEventListener('focus', bump); document.addEventListener('visibilitychange', bump);
+    return () => { window.removeEventListener('focus', bump); document.removeEventListener('visibilitychange', bump); };
+  }, []);
+  const stash = useMemo(() => (prefs.theme === 'stash' ? stashTokens() : null), [prefs.theme, seen]);
+  const insets = useStashInsets(prefs.barDesktop, prefs.barPhone);
+  const rootStyle = [
+    ...(stash ? Object.entries(stash.vars).map(([k, v]) => `${k}:${v}`) : []),
+    stash ? `color-scheme:${stash.scheme}` : '',
+    `--ss2-inset-top:${insets.top}px`, `--ss2-inset-bottom:${insets.bottom}px`,
+  ].filter(Boolean).join(';');
+  const themeAttr = prefs.theme === 'stash' ? (stash ? 'stash' : 'dark') : prefs.theme; // unreadable Stash look falls back to the built-in dark
 
   // Shared, polled data: sidecar health (banners) and recommendation counts (nav badge, Home, Review).
   const health = useApi('/health', { ttl: 30000, poll: 60000 });
   const counts = useApi('/recommendations/counts', { ttl: 10000, poll: 45000 });
 
-  const ctx = useMemo(() => ({ env, route, navigate, health, counts, theme, setTheme }), [env, route, navigate, health, counts, theme]);
+  const ctx = useMemo(() => ({ env, route, navigate, health, counts, prefs, setPref }), [env, route, navigate, health, counts, prefs, setPref]);
   const totalPending = counts.data ? counts.data.total_pending : null;
 
   const View = { home: Home, review: Review, identify: Identify, activity: Activity, library: Library, settings: Settings }[route.tab] || Home;
   const activeNav = MOBILE_PRIMARY.includes(route.tab) ? route.tab : 'more';
 
   return html`<${AppContext.Provider} value=${ctx}>
-    <div class="ss2-root" data-theme=${theme}>
+    <div class="ss2-root" data-theme=${themeAttr} style=${rootStyle}>
       <nav class="ss2-rail" aria-label="Main">
         <div class="ss2-brand"><img src=${env.logoUrl} alt="" /><span>Stash Sense 2</span></div>
         ${NAV.map((n) => html`<button class=${`ss2-nav-item ${route.tab === n.tab ? 'is-active' : ''}`} aria-current=${route.tab === n.tab ? 'page' : null}
@@ -72,7 +116,6 @@ function App({ env }) {
           ${n.tab === 'review' && totalPending ? html`<span class="ss2-nav-badge">${totalPending}</span>` : null}
         </button>`)}
         <div class="ss2-rail-foot">
-          <${ThemeSwitch} theme=${theme} onChange=${setTheme} />
           <a class="ss2-nav-item" href="/"><${Icon} name="arrow-left" /><span>Back to Stash</span></a>
           <button class="ss2-nav-item" onClick=${env.switchToClassic}><${Icon} name="undo" /><span>Classic layout</span></button>
           <div class="ss2-rail-meta">Plugin ${env.pluginVersion}${health.data ? ` · sidecar ${health.data.version}` : ''}</div>
@@ -96,21 +139,13 @@ function App({ env }) {
   <//>`;
 }
 
-function ThemeSwitch({ theme, onChange }) {
-  const order = ['auto', 'dark', 'light'];
-  const next = order[(order.indexOf(theme) + 1) % order.length];
-  const icon = theme === 'light' ? 'sun' : theme === 'dark' ? 'moon' : 'sparkles';
-  return html`<button class="ss2-nav-item" onClick=${() => onChange(next)} title="Switch theme"><${Icon} name=${icon} /><span>Theme: ${theme}</span></button>`;
-}
-
 function openMore(ctx) {
-  const { route, navigate, env, theme, setTheme } = ctx;
+  const { navigate, env } = ctx;
   openModal({
     title: 'More', size: 'sm',
     render: (close) => html`<div class="ss2-stack" style="padding-bottom:16px">
       <${MoreItem} icon="library" label="Library" sub="Database, models, coverage" onClick=${() => { close(); navigate({ tab: 'library' }); }} />
-      <${MoreItem} icon="settings" label="Settings" sub="Matching, endpoints, sync rules" onClick=${() => { close(); navigate({ tab: 'settings' }); }} />
-      <${MoreItem} icon=${theme === 'light' ? 'sun' : 'moon'} label=${`Theme: ${theme}`} sub="Tap to change" onClick=${() => setTheme(theme === 'auto' ? 'dark' : theme === 'dark' ? 'light' : 'auto')} />
+      <${MoreItem} icon="settings" label="Settings" sub="Matching, endpoints, appearance" onClick=${() => { close(); navigate({ tab: 'settings' }); }} />
       <${MoreItem} icon="arrow-left" label="Back to Stash" sub="Leave the dashboard" onClick=${() => { location.href = '/'; }} />
       <${MoreItem} icon="undo" label="Use classic layout" sub="Switch back to the original dashboard" onClick=${() => { close(); env.switchToClassic(); }} />
     </div>`,

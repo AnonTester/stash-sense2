@@ -1,7 +1,7 @@
 /* Next UI styles. Scoped to .ss2-root; mobile-first, with breakpoints at 820px (rail) and 1180px (split view). */
 .ss2-root, .ss2-root *, .ss2-root *::before, .ss2-root *::after { box-sizing: border-box; }
 .ss2-root {
-  position: fixed; inset: 0; z-index: 2000;
+  position: fixed; left: 0; right: 0; top: var(--ss2-inset-top, 0px); bottom: var(--ss2-inset-bottom, 0px); z-index: 2000;
   display: grid; grid-template-columns: 1fr; grid-template-rows: 1fr auto;
   background: var(--ss2-bg); color: var(--ss2-text);
   font-family: var(--ss2-font); font-size: 15px; line-height: 1.45;
@@ -210,8 +210,8 @@
 }
 @keyframes ss2-sheet { from { transform: translateY(100%); } to { transform: none; } }
 
-.ss2-toasts { position: fixed; z-index: 2200; left: 50%; transform: translateX(-50%); bottom: calc(var(--ss2-bar-h) + 14px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 8px; width: min(94vw, 460px); pointer-events: none; }
-@media (min-width: 820px) { .ss2-toasts { bottom: 24px; left: calc(50% + var(--ss2-rail-w) / 2); } }
+.ss2-toasts { position: fixed; z-index: 2200; left: 50%; transform: translateX(-50%); bottom: calc(var(--ss2-bar-h) + 14px + env(safe-area-inset-bottom) + var(--ss2-inset-bottom, 0px)); display: flex; flex-direction: column; gap: 8px; width: min(94vw, 460px); pointer-events: none; }
+@media (min-width: 820px) { .ss2-toasts { bottom: calc(24px + var(--ss2-inset-bottom, 0px)); left: calc(50% + var(--ss2-rail-w) / 2); } }
 .ss2-toast { pointer-events: auto; display: flex; align-items: center; gap: 10px; background: var(--ss2-surface-3); border: 1px solid var(--ss2-border-strong); border-left: 4px solid var(--ss2-info); border-radius: 12px; padding: 10px 6px 10px 14px; box-shadow: var(--ss2-shadow); animation: ss2-rise .16s ease; }
 .ss2-toast > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .ss2-toast-ok { border-left-color: var(--ss2-ok); } .ss2-toast-error { border-left-color: var(--ss2-danger); } .ss2-toast-warn { border-left-color: var(--ss2-warn); }
@@ -408,3 +408,11 @@ a.ss2-btn { text-decoration: none; display: inline-flex; align-items: center; ju
 .ss2-detail-head > .ss2-small { white-space: nowrap; flex: none; }
 .ss2-fd-note { margin: 8px 0 0; }
 .ss2-pager { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; }
+
+/* ---------- appearance settings ---------- */
+.ss2-theme-opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-top: 12px; }
+.ss2-theme-opt { display: flex; flex-direction: column; gap: 4px; text-align: left; padding: 12px; border-radius: var(--ss2-radius-sm); border: 1px solid var(--ss2-border); background: var(--ss2-surface-2); color: var(--ss2-text); cursor: pointer; font: inherit; }
+.ss2-theme-opt[aria-checked="true"] { border-color: var(--ss2-accent); background: var(--ss2-accent-bg); }
+.ss2-theme-opt-title { font-weight: 600; display: flex; align-items: center; gap: 6px; }
+.ss2-theme-swatch { display: flex; gap: 3px; margin-top: 4px; }
+.ss2-theme-swatch i { width: 18px; height: 18px; border-radius: 5px; border: 1px solid rgba(128, 128, 128, 0.35); display: block; }
