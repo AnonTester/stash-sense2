@@ -2,7 +2,7 @@
 import { html, useState } from '../../vendor/index.js';
 import { useAction } from '../../ui/hooks.js';
 import { post } from '../../api.js';
-import { Card, Button, Badge } from '../../ui/kit.js';
+import { Card, Button, Badge, ActionBar } from '../../ui/kit.js';
 import { toast, toastError, confirm } from '../../ui/overlay.js';
 import { registerDetail } from '../registry.js';
 
@@ -57,10 +57,10 @@ function DuplicateFilesDetail({ rec, busy, onDismiss, onDone }) {
           <div class="ss2-keeper-pick">${String(f.id) === keeper ? 'Keep this file' : 'Delete'}</div>
         </div></label>`)}
     </div>
-    ${pending ? html`<div class="ss2-actionbar">
+    ${pending ? html`<${ActionBar}>
       <${Button} variant="danger" icon="trash" busy=${deleting} disabled=${busy || files.length < 2} onClick=${del}>Delete other files<//>
       <${Button} variant="secondary" icon="x" disabled=${deleting} busy=${busy} onClick=${() => onDismiss()}>Dismiss<//>
-    </div>` : html`<${Card}>Status: <strong>${rec.status}</strong><//>`}
+    <//>` : html`<${Card}>Status: <strong>${rec.status}</strong><//>`}
   </div>`;
 }
 

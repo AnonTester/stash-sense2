@@ -5,7 +5,7 @@ import { useAppContext } from '../app.js';
 import { api, get, qs, invalidate } from '../api.js';
 import { useApi, useMedia, useAction, useKey } from '../ui/hooks.js';
 import { Icon } from '../ui/icons.js';
-import { Button, IconButton, Chip, Segmented, Badge, Card, Thumb, ListSkeleton, Empty, ErrorState, Checkbox, Menu, Skeleton } from '../ui/kit.js';
+import { FooterContext, Button, IconButton, Chip, Segmented, Badge, Card, Thumb, ListSkeleton, Empty, ErrorState, Checkbox, Menu, Skeleton } from '../ui/kit.js';
 import { toast, toastError, confirm, openModal } from '../ui/overlay.js';
 import { WORKFLOWS, ALL_TYPES, typeMeta, summarize } from './registry.js';
 import { GenericDetail } from './review/generic.js';
@@ -106,6 +106,7 @@ function DetailPane({ id, listType, onClose, onRemoved, onPrev, onNext, position
   const { navigate } = useAppContext();
   const res = useApi(id ? `/recommendations/${id}` : null, { ttl: 5000 });
   const rec = res.data;
+  const [footer, setFooter] = useState(undefined); // undefined until the footer element exists
   const [dismiss, dismissing] = useAction(async (opts) => {
     await dismissRec(rec, opts);
     toast({ tone: 'ok', message: 'Dismissed', action: { label: 'Undo', onClick: async () => { try { await undismissRec(rec); onRemoved(null, true); toast('Restored'); } catch (e) { toastError(e); } } } });
@@ -125,7 +126,10 @@ function DetailPane({ id, listType, onClose, onRemoved, onPrev, onNext, position
       <${IconButton} icon="chevron-up" label="Previous" onClick=${onPrev} disabled=${!onPrev} />
       <${IconButton} icon="chevron-down" label="Next" onClick=${onNext} disabled=${!onNext} />
     </header>
-    <div class="ss2-detail-scroll">${Detail ? html`<${Detail} ...${ctx} />` : html`<${GenericDetail} ...${ctx} />`}</div>
+    <${FooterContext.Provider} value=${footer === undefined ? null : footer}>
+      <div class="ss2-detail-scroll">${Detail ? html`<${Detail} ...${ctx} />` : html`<${GenericDetail} ...${ctx} />`}</div>
+      <div class="ss2-detail-footer" ref=${setFooter}></div>
+    <//>
   </div>`;
 }
 

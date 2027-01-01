@@ -2,7 +2,7 @@
 import { html, useState } from '../../vendor/index.js';
 import { useAction } from '../../ui/hooks.js';
 import { post } from '../../api.js';
-import { Card, Button, Badge, Thumb } from '../../ui/kit.js';
+import { Card, Button, Badge, Thumb, ActionBar } from '../../ui/kit.js';
 import { toast, toastError, confirm } from '../../ui/overlay.js';
 import { relativeUrl } from '../../util.js';
 import { registerDetail } from '../registry.js';
@@ -51,10 +51,10 @@ function DuplicatePerformerDetail({ rec, busy, onDismiss, onDone }) {
           <div class="ss2-keeper-pick">${String(p.id) === keeper ? 'Keep this one' : 'Merge into the keeper'}</div>
         </div></label>`)}
     </div>
-    ${pending ? html`<div class="ss2-actionbar">
+    ${pending ? html`<${ActionBar}>
       <${Button} variant="primary" icon="merge" busy=${merging} disabled=${busy || !keeper} onClick=${merge}>Merge performers<//>
       <${Button} variant="secondary" icon="x" disabled=${merging} busy=${busy} onClick=${() => onDismiss()}>Dismiss<//>
-    </div>` : html`<${Card}>Status: <strong>${rec.status}</strong><//>`}
+    <//>` : html`<${Card}>Status: <strong>${rec.status}</strong><//>`}
   </div>`;
 }
 

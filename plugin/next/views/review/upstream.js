@@ -4,7 +4,7 @@ import { html, useState, useEffect, useMemo } from '../../vendor/index.js';
 import { useAppContext } from '../../app.js';
 import { useApi } from '../../ui/hooks.js';
 import { post } from '../../api.js';
-import { Card, Button, Badge, Menu, Thumb, Skeleton } from '../../ui/kit.js';
+import { Card, Button, Badge, Menu, Thumb, Skeleton, ActionBar } from '../../ui/kit.js';
 import { toast, toastError } from '../../ui/overlay.js';
 import { relativeUrl } from '../../util.js';
 import { registerDetail } from '../registry.js';
@@ -176,9 +176,9 @@ function Editor({ rec, kind, normalize, onDone }) {
     ${changes.length ? (pending ? html`<${FieldList} changes=${changes} rows=${rows} setRows=${setRows} normalize=${normalize} aliasOnName=${kind.aliasOnName} />`
       : html`<${Card}><p class="ss2-muted">This item is ${rec.status}.</p><//>`) : null}
     ${errors.length ? html`<${Notice} tone="danger">${errors.map((e, i) => html`<div key=${i}>${e}</div>`)}<//>` : null}
-    ${pending ? html`<div class="ss2-actionbar">
+    ${pending ? html`<${ActionBar}>
       <${Button} variant="primary" icon="check" busy=${busy} disabled=${gone || (!changes.length && !needsRelink)} onClick=${apply}>${working || (status === 'deleted' ? 'Mark reviewed' : needsRelink ? 'Apply and relink' : 'Apply changes')}<//>
-      <${DismissMenu} rec=${rec} label=${`Never show for this ${kind.noun}`} onDone=${onDone} busy=${busy} /></div>` : null}
+      <${DismissMenu} rec=${rec} label=${`Never show for this ${kind.noun}`} onDone=${onDone} busy=${busy} /><//>` : null}
   </div>`;
 }
 

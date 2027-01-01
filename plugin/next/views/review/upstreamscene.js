@@ -4,7 +4,7 @@
 import { html, useState, useEffect, useMemo } from '../../vendor/index.js';
 import { useApi } from '../../ui/hooks.js';
 import { post } from '../../api.js';
-import { Card, Button, Badge, Thumb, Skeleton, Checkbox } from '../../ui/kit.js';
+import { Card, Button, Badge, Thumb, Skeleton, Checkbox, ActionBar } from '../../ui/kit.js';
 import { Icon } from '../../ui/icons.js';
 import { toast, toastError, openModal } from '../../ui/overlay.js';
 import { relativeUrl } from '../../util.js';
@@ -226,8 +226,8 @@ function SceneEditor({ rec, onDone }) {
 
     ${!changes.length && !hasRel ? html`<${Card}><p>Only cosmetic differences. Nothing to apply.</p><//>` : null}
     ${errors.length ? html`<${Notice} tone="danger">${errors.map((e, i) => html`<div key=${i}>${e}</div>`)}<//>` : null}
-    ${pending ? html`<div class="ss2-actionbar"><${Button} variant="primary" icon="check" busy=${busy} onClick=${apply}>${working || 'Apply changes'}<//>
-      <${DismissMenu} rec=${rec} label="Never show for this scene" onDone=${onDone} busy=${busy} /></div>` : html`<${Card}><p class="ss2-muted">This item is ${rec.status}.</p><//>`}
+    ${pending ? html`<${ActionBar}><${Button} variant="primary" icon="check" busy=${busy} onClick=${apply}>${working || 'Apply changes'}<//>
+      <${DismissMenu} rec=${rec} label="Never show for this scene" onDone=${onDone} busy=${busy} /><//>` : html`<${Card}><p class="ss2-muted">This item is ${rec.status}.</p><//>`}
   </div>`;
 }
 

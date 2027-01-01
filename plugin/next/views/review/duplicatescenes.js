@@ -3,7 +3,7 @@
 import { html, useState, useEffect, useMemo } from '../../vendor/index.js';
 import { useAction } from '../../ui/hooks.js';
 import { get, post } from '../../api.js';
-import { Card, Button, Badge, Thumb, Checkbox, Skeleton } from '../../ui/kit.js';
+import { Card, Button, Badge, Thumb, Checkbox, Skeleton, ActionBar } from '../../ui/kit.js';
 import { toast, toastError, confirm } from '../../ui/overlay.js';
 import { relativeUrl } from '../../util.js';
 import { duration as fmtDuration, bytes } from '../../format.js';
@@ -134,7 +134,7 @@ function DuplicateScenesDetail({ rec, busy, onDone }) {
             <${Button} variant="danger" size="sm" disabled=${working} onClick=${() => deleteMatch(m)}>Delete match<//></div>` : null}
         <//>`)}</div>
     </div>
-    ${pending ? html`<div class="ss2-actionbar"><${Button} variant="secondary" icon="x" busy=${dismissing} disabled=${working} onClick=${notDuplicates}>Not duplicates<//></div>` : html`<${Card}>Status: <strong>${rec.status}</strong><//>`}
+    ${pending ? html`<${ActionBar}><${Button} variant="secondary" icon="x" busy=${dismissing} disabled=${working} onClick=${notDuplicates}>Not duplicates<//><//>` : html`<${Card}>Status: <strong>${rec.status}</strong><//>`}
   </div>`;
 }
 

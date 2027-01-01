@@ -2,7 +2,7 @@
 import { html, useState, useRef, useMemo } from '../../vendor/index.js';
 import { useApi, useAction } from '../../ui/hooks.js';
 import { post, invalidate } from '../../api.js';
-import { Card, Button, Badge, Thumb, Checkbox, Skeleton, Empty } from '../../ui/kit.js';
+import { Card, Button, IconButton, Badge, Thumb, Checkbox, Skeleton, Empty, ActionBar } from '../../ui/kit.js';
 import { toast, toastError, confirm, openModal } from '../../ui/overlay.js';
 import { Icon } from '../../ui/icons.js';
 import { relativeUrl, thumbnailUrl } from '../../util.js';
@@ -46,10 +46,11 @@ function Candidate({ c, checked, onToggle, onJump, onDismissOne, dismissed }) {
           ${c.status !== 'pending' && !dismissed ? html`<${Badge}>${c.status}<//>` : null}</div>
         ${dismissed && c.dismissed_at ? html`<div class="ss2-faint-text">Dismissed ${timeAgo(c.dismissed_at)}</div>` : null}
       </div>
+      ${onDismissOne ? (dismissed ? html`<${Button} size="sm" variant="ghost" class="ss2-cand-act" onClick=${onDismissOne}>Restore<//>`
+        : html`<${IconButton} icon="x" label=${`Dismiss ${c.name || 'this match'}`} class="ss2-cand-act" onClick=${onDismissOne} />`) : null}
     </div>
     <div class="ss2-cand-links">${candidateLinks(c).map((l, i) => l.href ? html`<${ExtLink} key=${i} href=${l.href}>${l.text}<//>` : html`<span key=${i} class="ss2-muted">${l.text}</span>`)}</div>
     ${stamps.length ? html`<div class="ss2-jumps" aria-label="Jump to frames">${stamps.map((t, i) => html`<button key=${i} type="button" class="ss2-chip ss2-chip-sm" onClick=${() => onJump(t, (c.top_timestamp_boxes || [])[i])}>${fmtDuration(t)}</button>`)}</div>` : null}
-    ${onDismissOne ? html`<div class="ss2-cand-actions"><${Button} size="sm" variant="ghost" onClick=${onDismissOne}>${dismissed ? 'Restore' : 'Dismiss'}<//></div>` : null}
   </div>`;
 }
 
@@ -171,10 +172,10 @@ function FaceMatchDetail({ rec, busy, onDone, reload }) {
     ${pending && dismissedCount > 0 ? html`<div><${Button} variant="ghost" size="sm" icon=${showDismissed ? 'chevron-up' : 'chevron-down'} onClick=${() => setShowDismissed(!showDismissed)}>${showDismissed ? 'Hide' : 'Show'} dismissed (${dismissedCount})<//></div>` : null}
     ${pending && showDismissed ? html`<div class="ss2-persons">${dismissedPersons.map((p, i) => html`<${Person} key=${'d' + i} person=${p} index=${i} selected=${new Set()} toggle=${() => {}} jump=${jump} dismissed=${true} dismissOne=${restoreOne} />`)}</div>` : null}
 
-    ${pending ? html`<div class="ss2-actionbar">
+    ${pending ? html`<${ActionBar}>
       <${Button} variant="primary" icon="check" busy=${accepting} disabled=${busy || rejecting} onClick=${accept}>Accept selected${selected.size ? ` (${selected.size})` : ''}<//>
       <${Button} variant="secondary" icon="x" busy=${rejecting} disabled=${accepting} onClick=${rejectAll}>Reject all<//>
-    </div>` : html`<${Card}>Status: <strong>${rec.status}</strong><//>`}
+    <//>` : html`<${Card}>Status: <strong>${rec.status}</strong><//>`}
   </div>`;
 }
 

@@ -1,6 +1,17 @@
 // Shared presentational components. Purely visual: no data fetching in here.
-import { html, useState, useRef, useEffect } from '../vendor/index.js';
+import { html, useState, useRef, useEffect, render, createContext, useContext } from '../vendor/index.js';
 import { Icon } from './icons.js';
+
+/** The detail pane provides its footer element here; ActionBar renders into it. */
+export const FooterContext = createContext(null);
+
+/** Primary actions of a detail view. Lives in a footer below the scrolling content, so it never covers anything. */
+export function ActionBar({ children }) {
+  const slot = useContext(FooterContext);
+  useEffect(() => { if (slot) render(html`<div class="ss2-actionbar">${children}</div>`, slot); });
+  useEffect(() => () => { if (slot) render(null, slot); }, [slot]);
+  return slot === null ? html`<div class="ss2-actionbar ss2-actionbar-inline">${children}</div>` : null;
+}
 
 export const cx = (...parts) => parts.filter(Boolean).join(' ');
 

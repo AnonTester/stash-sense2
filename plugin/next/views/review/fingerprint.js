@@ -2,7 +2,7 @@
 import { html } from '../../vendor/index.js';
 import { useApi, useAction } from '../../ui/hooks.js';
 import { post } from '../../api.js';
-import { Card, Button, Badge, Thumb, Skeleton } from '../../ui/kit.js';
+import { Card, Button, Badge, Thumb, Skeleton, ActionBar } from '../../ui/kit.js';
 import { toast, toastError } from '../../ui/overlay.js';
 import { duration as fmtDuration } from '../../format.js';
 import { registerDetail } from '../registry.js';
@@ -75,10 +75,10 @@ function FingerprintDetail({ rec, busy, onDismiss, onDone }) {
         · ${d.duration_agreement ? 'duration agrees' : html`<span class="ss2-warn-text">duration differs</span>`}</p>
     <//>
 
-    ${pending ? html`<div class="ss2-actionbar">
+    ${pending ? html`<${ActionBar}>
       <${Button} variant="primary" icon="check" busy=${accepting} disabled=${busy} onClick=${accept}>Accept match<//>
       <${Button} variant="secondary" icon="x" disabled=${accepting} busy=${busy} onClick=${() => onDismiss()}>Dismiss<//>
-    </div>` : null}
+    <//>` : null}
   </div>`;
 }
 
