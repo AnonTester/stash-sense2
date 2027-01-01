@@ -18,7 +18,7 @@ import './review/upstream.js';
 import './review/upstreamscene.js';
 import { openBulkAccept } from './review/upstreambulk.js';
 import { dismissRec, undismissRec, SIMPLE_DISMISS_TYPES, getRec, isUpstreamType } from './review/actions.js';
-import { thumbnailUrl, relativeUrl } from '../util.js';
+import { displayImage } from '../util.js';
 import { debounce, plural } from '../format.js';
 
 const PAGE = 50;
@@ -72,7 +72,7 @@ function RecRow({ rec, active, selecting, selected, onOpen, onToggle }) {
   const meta = typeMeta(rec.type);
   // Performer photos are portrait, scene images landscape: give each its natural shape so nothing is cropped.
   const portrait = PORTRAIT_TYPES.has(rec.type);
-  const img = s.image ? (String(s.image).startsWith('http') && !s.image.includes(location.host) ? thumbnailUrl(s.image) : relativeUrl(s.image)) : null;
+  const img = displayImage(s.image);
   return html`<div class=${`ss2-rec ${active ? 'is-active' : ''} ${selected ? 'is-selected' : ''}`} role="button" tabindex="0" data-rec=${rec.id}
       onClick=${() => (selecting ? onToggle(rec) : onOpen(rec))}
       onKeyDown=${(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selecting ? onToggle(rec) : onOpen(rec); } }}>

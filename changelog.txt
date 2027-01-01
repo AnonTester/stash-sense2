@@ -1,5 +1,9 @@
 ## 2027-01-01
 
+### 0.42.8 (plugin)
+- Fix (new layout): performer and scene images in the Review list were blank when Stash was opened through a different
+  address than the one the sidecar knows (for example remotely); Stash media URLs are now always made relative.
+
 ### 0.42.7 (plugin)
 - Fix (new layout): the Stash-Box Tagger view lived in a file whose name ad/tracker blockers match ("fingerprint"),
   so the new layout failed to load in browsers with a content blocker. The file is renamed.

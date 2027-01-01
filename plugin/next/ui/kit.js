@@ -1,6 +1,7 @@
 // Shared presentational components. Purely visual: no data fetching in here.
 import { html, useState, useRef, useEffect, render, createContext, useContext } from '../vendor/index.js';
 import { Icon } from './icons.js';
+import { isStashAsset, relativeUrl } from '../util.js';
 
 /** The detail pane provides its footer element here; ActionBar renders into it. */
 export const FooterContext = createContext(null);
@@ -117,7 +118,8 @@ export function Field({ label, hint, children }) {
 }
 
 // Image with a graceful fallback glyph instead of a broken-image icon.
-export function Thumb({ src, alt = '', ratio = '1 / 1', round = false, fallback = 'image', class: cls, size }) {
+export function Thumb({ src: rawSrc, alt = '', ratio = '1 / 1', round = false, fallback = 'image', class: cls, size }) {
+  const src = rawSrc && isStashAsset(rawSrc) ? relativeUrl(rawSrc) : rawSrc; // Stash media must never keep a LAN address
   const [failed, setFailed] = useState(false);
   useEffect(() => setFailed(false), [src]);
   const style = { aspectRatio: ratio, ...(size ? { width: typeof size === 'number' ? `${size}px` : size } : null) };
