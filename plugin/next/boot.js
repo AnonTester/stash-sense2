@@ -32,11 +32,43 @@
 
   function onPluginPage() { return SS.getRoute().type === 'plugin'; }
 
+  // Stash serves these files without cache headers, so browsers may keep a stale copy of an individual module. modules.json
+  // carries a content hash per file; an import map makes every module (and stylesheet) load as <path>?v=<hash>.
+  let hashes = {};
+  async function loadHashes() {
+    try {
+      const r = await fetch(base + 'modules.json', { cache: 'no-store' });
+      if (r.ok) hashes = await r.json();
+    } catch { /* unstamped: fall back to whatever the browser cached */ }
+    const imports = {};
+    for (const [path, h] of Object.entries(hashes)) imports[base + path] = `${base}${path}?v=${h}`;
+    if (Object.keys(imports).length && !document.querySelector('script[data-ss2-importmap]')) {
+      const tag = document.createElement('script');
+      tag.type = 'importmap'; tag.dataset.ss2Importmap = '1'; tag.textContent = JSON.stringify({ imports });
+      document.head.appendChild(tag);
+    }
+  }
+
   function addStylesheet(name) {
     if (document.querySelector(`link[data-ss2="${name}"]`)) return;
     const link = document.createElement('link');
-    link.rel = 'stylesheet'; link.href = base + name; link.dataset.ss2 = name;
+    link.rel = 'stylesheet'; link.href = base + name + (hashes[name] ? `?v=${hashes[name]}` : ''); link.dataset.ss2 = name;
     document.head.appendChild(link);
+  }
+
+  // A failure is shown, not hidden: silently flipping the saved preference back to classic made the problem invisible.
+  function showLoadError(err) {
+    const box = document.createElement('div');
+    box.id = 'ss2-load-error';
+    box.style.cssText = 'position:fixed;inset:0;z-index:2000;display:flex;align-items:center;justify-content:center;padding:20px;background:#0d1117;color:#e6edf3;font:15px/1.5 system-ui,sans-serif';
+    const card = document.createElement('div');
+    card.style.cssText = 'max-width:520px;width:100%;background:#161b22;border:1px solid #30363d;border-radius:14px;padding:22px';
+    const h = document.createElement('h2'); h.textContent = 'The new UI could not load'; h.style.cssText = 'margin:0 0 8px;font-size:1.2rem';
+    const p = document.createElement('pre'); p.textContent = String(err && (err.stack || err.message) || err).slice(0, 600); p.style.cssText = 'white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;color:#8b949e;margin:0 0 16px';
+    const row = document.createElement('div'); row.style.cssText = 'display:flex;gap:10px;flex-wrap:wrap';
+    const mk = (label, primary, fn) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.style.cssText = `padding:10px 16px;border-radius:10px;border:1px solid #30363d;cursor:pointer;font-weight:600;background:${primary ? '#6d7dff' : 'transparent'};color:${primary ? '#fff' : '#e6edf3'}`; b.addEventListener('click', fn); return b; };
+    row.append(mk('Retry', true, () => location.reload()), mk('Use the classic layout', false, () => setUi('classic')));
+    card.append(h, p, row); box.append(card); document.body.appendChild(box);
   }
 
   function showPill() {
@@ -53,6 +85,7 @@
     if (mounted) return;
     mounted = 'loading';
     try {
+      await loadHashes();
       addStylesheet('ui/tokens.css'); addStylesheet('ui/app.css');
       const app = await import(base + 'app.js');
       if (!onPluginPage()) { mounted = null; return; }
@@ -81,14 +114,14 @@
       });
       mounted = { app, host };
     } catch (err) {
-      console.error('[Stash Sense 2] Next UI failed to load, falling back to the classic layout:', err);
+      console.error('[Stash Sense 2] Next UI failed to load:', err);
       mounted = null;
-      try { localStorage.setItem(KEY, 'classic'); } catch { /* ignore */ }
-      location.reload();
+      showLoadError(err);
     }
   }
 
   function unmountNext() {
+    const e = document.getElementById('ss2-load-error'); if (e) e.remove();
     if (mounted && mounted !== 'loading') { mounted.app.unmount(); mounted.host.remove(); }
     mounted = null;
   }

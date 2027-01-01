@@ -4,15 +4,16 @@ import { html, useState, useEffect, useMemo } from '../vendor/index.js';
 import { useAppContext } from '../app.js';
 import { api } from '../api.js';
 import { Icon } from '../ui/icons.js';
-import { Button, Card, Badge, Thumb, Empty, Skeleton, ErrorState } from '../ui/kit.js';
+import { Button, Card, Badge, Thumb, Empty, Skeleton, ErrorState, Segmented } from '../ui/kit.js';
 import { toastError } from '../ui/overlay.js';
 import { relativeUrl, thumbnailUrl } from '../util.js';
 import { debounce, duration } from '../format.js';
 import { ExtLink } from './review/common.js';
 import { candidateLinks } from './review/facematch.js';
 
-const SEARCH = `query($q:String!){findScenes(filter:{q:$q,per_page:12,sort:"updated_at",direction:DESC}){scenes{id title date paths{screenshot} performers{name}}}}`;
-const RECENT = `query{findScenes(filter:{per_page:12,sort:"updated_at",direction:DESC}){scenes{id title date paths{screenshot} performers{name}}}}`;
+// Scenes that already list performers are usually finished, so the default is "no performers yet". Read-only queries.
+const QUERY = `query($q:String!,$sf:SceneFilterType){findScenes(filter:{q:$q,per_page:20,sort:"created_at",direction:DESC},scene_filter:$sf){count scenes{id title date paths{screenshot} performers{name}}}}`;
+const NO_PERFORMERS = { performer_count: { value: 0, modifier: 'EQUALS' } };
 
 function MatchCard({ m }) {
   const links = candidateLinks(m);
@@ -30,16 +31,17 @@ export function Identify() {
   const [debounced, setDebounced] = useState('');
   const push = useMemo(() => debounce(setDebounced, 350), []);
   const [list, setList] = useState({ loading: true, scenes: [], error: null });
+  const [mode, setMode] = useState('empty'); // empty = scenes without performers, all = every scene
   const [scene, setScene] = useState(null);
   const [run, setRun] = useState({ state: 'idle', result: null, error: null });
 
   useEffect(() => {
     let live = true; setList((l) => ({ ...l, loading: true, error: null }));
-    env.stashGraphql(debounced ? SEARCH : RECENT, debounced ? { q: debounced } : {})
-      .then((d) => live && setList({ loading: false, scenes: d.findScenes.scenes, error: null }))
+    env.stashGraphql(QUERY, { q: debounced, sf: mode === 'empty' ? NO_PERFORMERS : null })
+      .then((d) => live && setList({ loading: false, scenes: d.findScenes.scenes, total: d.findScenes.count, error: null }))
       .catch((error) => live && setList({ loading: false, scenes: [], error }));
     return () => { live = false; };
-  }, [debounced]);
+  }, [debounced, mode]);
 
   const identify = async (s) => {
     setRun({ state: 'running', result: null, error: null });
@@ -49,17 +51,22 @@ export function Identify() {
       setRun({ state: 'done', result: res, error: null });
     } catch (error) { setRun({ state: 'error', result: null, error }); toastError(error, 'Identification failed: '); }
   };
-  const pick = (s) => { setScene(s); setRun({ state: 'idle', result: null, error: null }); };
+  const pick = (s) => {
+    setScene(s); setRun({ state: 'idle', result: null, error: null });
+    // On a phone the result sits below the list: bring it into view.
+    if (window.innerWidth < 1000) setTimeout(() => { const el = document.querySelector('.ss2-identify-result'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 60);
+  };
   const r = run.result;
 
-  return html`<div class="ss2-page"><div class="ss2-page-head"><div><h1>Identify</h1><p class="ss2-muted">Find a scene and see which performers appear in it.</p></div></div>
+  return html`<div class="ss2-page"><div class="ss2-page-head"><div><h1>Identify</h1><p class="ss2-muted">Find performers for scenes that have none yet. Scenes already analysed show up in Review under Face matches.</p></div></div>
     <div class="ss2-identify">
       <div class="ss2-identify-pick">
-        <div class="ss2-search"><${Icon} name="search" size=${18} /><input class="ss2-input" type="search" placeholder="Search your scenes…" value=${q} aria-label="Search scenes" onInput=${(e) => { setQ(e.currentTarget.value); push(e.currentTarget.value.trim()); }} /></div>
+        <div style="margin-bottom:10px"><${Segmented} label="Which scenes" value=${mode} onChange=${(v) => { setMode(v); setScene(null); }} options=${[{ value: 'empty', label: 'No performers yet' }, { value: 'all', label: 'All scenes' }]} /></div>
+        <div class="ss2-search"><${Icon} name="search" size=${18} /><input class="ss2-input" type="search" placeholder=${mode === 'empty' ? 'Search scenes without performers…' : 'Search all scenes…'} value=${q} aria-label="Search scenes" onInput=${(e) => { setQ(e.currentTarget.value); push(e.currentTarget.value.trim()); }} /></div>
         <div class="ss2-rec-list" style="margin-top:10px">
           ${list.loading ? html`<${Skeleton} h=${64} r="12px" /><${Skeleton} h=${64} r="12px" />`
             : list.error ? html`<${ErrorState} error=${list.error} />`
-            : !list.scenes.length ? html`<${Empty} icon="search" title="No scenes found" />`
+            : !list.scenes.length ? html`<${Empty} icon="check" title=${mode === 'empty' && !debounced ? 'Every scene has performers' : 'No scenes found'}>${mode === 'empty' ? 'Switch to All scenes to identify one that already has performers.' : ''}<//>`
             : list.scenes.map((s) => html`<div key=${s.id} class=${`ss2-rec ${scene && scene.id === s.id ? 'is-active' : ''}`} role="button" tabindex="0" onClick=${() => pick(s)} onKeyDown=${(e) => { if (e.key === 'Enter') pick(s); }}>
                 <${Thumb} src=${relativeUrl(s.paths && s.paths.screenshot)} size=${52} ratio="16 / 9" fallback="film" />
                 <div class="ss2-rec-body"><div class="ss2-rec-title ss2-trunc">${s.title || `Scene ${s.id}`}</div><div class="ss2-rec-sub ss2-trunc ss2-muted">${(s.performers || []).map((p) => p.name).join(', ') || 'No performers yet'}</div></div></div>`)}

@@ -6,7 +6,7 @@ import { api, get, qs, invalidate } from '../api.js';
 import { useApi, useMedia, useAction, useKey } from '../ui/hooks.js';
 import { Icon } from '../ui/icons.js';
 import { Button, IconButton, Chip, Segmented, Badge, Card, Thumb, ListSkeleton, Empty, ErrorState, Checkbox, Menu, Skeleton } from '../ui/kit.js';
-import { toast, toastError, confirm } from '../ui/overlay.js';
+import { toast, toastError, confirm, openModal } from '../ui/overlay.js';
 import { WORKFLOWS, ALL_TYPES, typeMeta, summarize } from './registry.js';
 import { GenericDetail } from './review/generic.js';
 import './review/fingerprint.js';
@@ -206,7 +206,13 @@ export function Review() {
       action: done.length ? { label: 'Undo', onClick: async () => { await Promise.allSettled(recs.filter((r) => done.includes(r.id)).map(undismissRec)); list.reload(); counts.reload(); } } : null });
   });
 
-  const typeChips = WORKFLOWS.flatMap((w) => w.types).filter((t) => totalFor(t) > 0 || t === type);
+  const openTypePicker = () => openModal({ title: 'Choose a type', size: 'sm', render: (close) => html`<div class="ss2-picker">
+      <button type="button" class=${`ss2-picker-item ${!type ? 'is-active' : ''}`} onClick=${() => { close(); navigate({ type: null, rec: null }); }}>
+        <${Icon} name="inbox" size=${20} /><span class="ss2-grow">All types</span><${Badge}>${statusCount(status)}<//></button>
+      ${WORKFLOWS.map((w) => html`<div key=${w.id} class="ss2-picker-group"><div class="ss2-picker-head">${w.label}</div>
+        ${w.types.map((t) => { const n = (countMap[t] && countMap[t][status]) || 0; return html`<button key=${t} type="button" class=${`ss2-picker-item ${type === t ? 'is-active' : ''} ${n ? '' : 'is-empty'}`}
+          onClick=${() => { close(); navigate({ type: t, rec: null }); }}><${Icon} name=${typeMeta(t).icon} size=${20} /><span class="ss2-grow">${typeMeta(t).label}</span><${Badge}>${n}<//></button>`; })}</div>`)}
+    </div>` });
   const showDetail = !!openId;
   const listVisible = wide || !showDetail;
   const detailVisible = wide || showDetail;
@@ -219,10 +225,12 @@ export function Review() {
           <div class="ss2-row">
             ${canBulkDismiss ? html`<${Button} size="sm" variant=${selecting ? 'primary' : 'secondary'} icon="check" onClick=${() => { setSelecting(!selecting); setSelected(new Set()); }}>${selecting ? 'Done' : 'Select'}<//>` : null}
           </div></div>
-        <div class="ss2-chips" role="tablist" aria-label="Type">
-          <${Chip} active=${!type} onClick=${() => navigate({ type: null, rec: null })}>All<//>
-          ${typeChips.map((t) => html`<${Chip} key=${t} active=${type === t} count=${(countMap[t] && countMap[t][status]) || 0} onClick=${() => navigate({ type: t, rec: null })}>${typeMeta(t).label}<//>`)}
-        </div>
+        <button type="button" class="ss2-typepick" aria-haspopup="dialog" onClick=${openTypePicker}>
+          <${Icon} name=${type ? typeMeta(type).icon : 'inbox'} size=${20} />
+          <span class="ss2-typepick-label"><span class="ss2-typepick-kicker">Type</span><span class="ss2-typepick-name">${type ? typeMeta(type).label : 'All types'}</span></span>
+          <${Badge} tone="accent">${type ? ((countMap[type] && countMap[type][status]) || 0) : statusCount(status)}<//>
+          <${Icon} name="chevron-down" size=${18} />
+        </button>
         <div class="ss2-filterbar">
           <${Segmented} label="Status" value=${status} onChange=${(v) => navigate({ status: v, rec: null })}
             options=${[{ value: 'pending', label: 'Pending', count: statusCount('pending') }, { value: 'resolved', label: 'Done', count: statusCount('resolved') }, { value: 'dismissed', label: 'Dismissed', count: statusCount('dismissed') }]} />
