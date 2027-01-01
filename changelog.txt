@@ -1,5 +1,8 @@
 ## 2027-01-01
 
+### 0.45.2 (plugin)
+- Fix (new layout): "Back to Stash" no longer flashes while the page loads; it is shown or hidden from the first frame, based on the Stash bar setting.
+
 ### 0.45.1 (plugin)
 - Fix (new layout): "Back to Stash" is hidden in the sidebar and the phone menu while Stash's own navigation bar is shown.
 

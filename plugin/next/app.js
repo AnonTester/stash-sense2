@@ -30,10 +30,13 @@ export function useAppContext() { return useContext(AppContext); }
 
 /**
  * Room for Stash's own navigation bar when the user wants it kept: it is one element (`nav.top-nav`) that Stash puts at
- * the top on wide screens and at the bottom on phones, so it is measured rather than assumed. Returns the space to leave.
+ * the top on wide screens and at the bottom on phones, so it is measured rather than assumed. Returns the space to leave,
+ * plus `want` (the setting asks for the bar at this screen size) and `settled` (the bar was found, or given up on after a
+ * few seconds), so the rest of the UI can avoid showing something that is about to be hidden.
  */
+const wantsBar = (showWide, showNarrow) => (window.matchMedia('(min-width: 820px)').matches ? showWide : showNarrow);
 function useStashInsets(showWide, showNarrow) {
-  const [insets, setInsets] = useState({ top: 0, bottom: 0 });
+  const [insets, setInsets] = useState(() => { const want = !!wantsBar(showWide, showNarrow); return { top: 0, bottom: 0, want, settled: !want }; });
   useEffect(() => {
     const mq = window.matchMedia('(min-width: 820px)'); // the same switch as this app's own rail/bottom bar
     let ro = null; let observed = null; let timers = [];
@@ -46,10 +49,18 @@ function useStashInsets(showWide, showNarrow) {
         const r = nav.getBoundingClientRect();
         if (r.height > 0) next = r.top > window.innerHeight / 2 ? { top: 0, bottom: Math.max(0, Math.round(window.innerHeight - r.top)) } : { top: Math.max(0, Math.round(r.bottom)), bottom: 0 };
       }
-      setInsets((cur) => (cur.top === next.top && cur.bottom === next.bottom ? cur : next));
+      const want = !!show;
+      const found = next.top > 0 || next.bottom > 0;
+      setInsets((cur) => {
+        const settled = !want || found || gaveUp;
+        const n = { ...next, want, settled };
+        return cur.top === n.top && cur.bottom === n.bottom && cur.want === n.want && cur.settled === n.settled ? cur : n;
+      });
     };
+    let gaveUp = false;
     measure();
-    timers = [setTimeout(measure, 500), setTimeout(measure, 2500)]; // Stash draws its bar after the page has loaded
+    // Stash draws its bar after the page has loaded; if it still is not there after a few seconds, stop waiting for it.
+    timers = [setTimeout(measure, 500), setTimeout(() => { gaveUp = true; measure(); }, 2500)];
     window.addEventListener('resize', measure);
     if (mq.addEventListener) mq.addEventListener('change', measure);
     return () => { timers.forEach(clearTimeout); window.removeEventListener('resize', measure); if (mq.removeEventListener) mq.removeEventListener('change', measure); if (ro) ro.disconnect(); };
@@ -101,7 +112,7 @@ function App({ env }) {
   const counts = useApi('/recommendations/counts', { ttl: 10000, poll: 45000 });
 
   // Stash's own bar is on screen (for the current screen size): it already has the way back, so "Back to Stash" is redundant.
-  const stashBar = insets.top > 0 || insets.bottom > 0;
+  const stashBar = insets.want && (!insets.settled || insets.top > 0 || insets.bottom > 0);
   const ctx = useMemo(() => ({ env, route, navigate, health, counts, prefs, setPref, stashBar }), [env, route, navigate, health, counts, prefs, setPref, stashBar]);
   const totalPending = counts.data ? counts.data.total_pending : null;
 
