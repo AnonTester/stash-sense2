@@ -62,7 +62,7 @@ function Person({ person, index, selected, toggle, jump, dismissOne, dismissed }
 }
 
 // Choose the right local performer for names that matched several existing ones, or create a new one.
-function AmbiguousChooser({ items, close }) {
+export function AmbiguousChooser({ items, close }) {
   const [picked, setPicked] = useState(() => new Map());
   const set = (id, v) => setPicked((m) => new Map(m).set(id, v));
   return html`<div class="ss2-modal-body ss2-stack">

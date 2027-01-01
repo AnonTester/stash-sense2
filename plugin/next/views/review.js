@@ -15,7 +15,9 @@ import './review/dupperformer.js';
 import './review/duplicatescenes.js';
 import './review/duplicatefiles.js';
 import './review/upstream.js';
-import { dismissRec, undismissRec, SIMPLE_DISMISS_TYPES, getRec } from './review/actions.js';
+import './review/upstreamscene.js';
+import { openBulkAccept } from './review/upstreambulk.js';
+import { dismissRec, undismissRec, SIMPLE_DISMISS_TYPES, getRec, isUpstreamType } from './review/actions.js';
 import { thumbnailUrl, relativeUrl } from '../util.js';
 import { debounce, plural } from '../format.js';
 
@@ -64,15 +66,18 @@ function sortItems(items, sort) {
 }
 
 // ---------- row ----------
+const PORTRAIT_TYPES = new Set(['scene_face_match', 'upstream_performer_changes', 'duplicate_performer']);
 function RecRow({ rec, active, selecting, selected, onOpen, onToggle }) {
   const s = useMemo(() => summarize(rec), [rec]);
   const meta = typeMeta(rec.type);
+  // Performer photos are portrait, scene images landscape: give each its natural shape so nothing is cropped.
+  const portrait = PORTRAIT_TYPES.has(rec.type);
   const img = s.image ? (String(s.image).startsWith('http') && !s.image.includes(location.host) ? thumbnailUrl(s.image) : relativeUrl(s.image)) : null;
   return html`<div class=${`ss2-rec ${active ? 'is-active' : ''} ${selected ? 'is-selected' : ''}`} role="button" tabindex="0" data-rec=${rec.id}
       onClick=${() => (selecting ? onToggle(rec) : onOpen(rec))}
       onKeyDown=${(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selecting ? onToggle(rec) : onOpen(rec); } }}>
     ${selecting ? html`<span onClick=${(e) => e.stopPropagation()}><${Checkbox} checked=${selected} onChange=${() => onToggle(rec)} /></span>` : null}
-    <${Thumb} src=${img} size=${52} ratio="1 / 1" fallback=${meta.icon === 'users' ? 'user' : 'film'} />
+    <${Thumb} src=${img} size=${portrait ? 48 : 92} ratio=${portrait ? '3 / 4' : '16 / 9'} fallback=${portrait ? 'user' : 'film'} />
     <div class="ss2-rec-body">
       <div class="ss2-rec-title ss2-trunc">${s.title}</div>
       ${s.subtitle ? html`<div class="ss2-rec-sub ss2-trunc ss2-muted">${s.subtitle}</div>` : null}
@@ -223,6 +228,7 @@ export function Review() {
       <div class="ss2-listpane-head">
         <div class="ss2-page-head" style="margin-bottom:10px"><div><h1>Review</h1></div>
           <div class="ss2-row">
+            ${type && isUpstreamType(type) && status === 'pending' && !selecting ? html`<${Button} size="sm" variant="secondary" icon="check" onClick=${async () => { if (await openBulkAccept(type, typeMeta(type).label)) { list.reload(); counts.reload(); } }}>Bulk accept<//>` : null}
             ${canBulkDismiss ? html`<${Button} size="sm" variant=${selecting ? 'primary' : 'secondary'} icon="check" onClick=${() => { setSelecting(!selecting); setSelected(new Set()); }}>${selecting ? 'Done' : 'Select'}<//>` : null}
           </div></div>
         <button type="button" class="ss2-typepick" aria-haspopup="dialog" onClick=${openTypePicker}>

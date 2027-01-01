@@ -69,7 +69,11 @@ export function Activity() {
   const running = jobs.filter((j) => j.status === 'running');
   const queued = jobs.filter((j) => j.status === 'queued');
   const history = jobs.filter((j) => j.status !== 'running' && j.status !== 'queued');
+  // Types just started from here count as active right away, before the job list has refreshed.
+  const [justStarted, setJustStarted] = useState(() => new Set());
   const activeTypes = new Set([...running, ...queued].map((j) => j.type));
+  const isActive = (id) => activeTypes.has(id) || justStarted.has(id);
+
   const refresh = () => { invalidate('/queue'); status.reload(); jobsRes.reload(); };
 
   const run = async (t) => {
@@ -77,7 +81,9 @@ export function Activity() {
       const body = { type: t.type_id, triggered_by: 'user' };
       if (FULL_SCAN_TYPES.has(t.type_id)) body.cursor = '__full__';
       await post('/queue', body);
-      toast({ tone: 'ok', message: `${t.display_name} queued` }); refresh(); setTab('jobs');
+      setJustStarted((s) => new Set(s).add(t.type_id));
+      setTimeout(() => setJustStarted((s) => { const n = new Set(s); n.delete(t.type_id); return n; }), 6000);
+      toast({ tone: 'ok', message: `${t.display_name} queued` }); refresh();
     } catch (e) { toastError(e, 'Could not start: '); }
   };
   const act = (fn, okMsg) => async (job) => { try { await fn(job); if (okMsg) toast(okMsg); refresh(); } catch (e) { toastError(e); } };
@@ -99,10 +105,12 @@ export function Activity() {
       <${Button} variant="ghost" icon="refresh" onClick=${refresh}>Refresh<//></div>
     <div style="margin-bottom:16px"><${Segmented} label="View" value=${tab} onChange=${setTab} options=${[{ value: 'jobs', label: 'Jobs', count: busyCount || undefined }, { value: 'run', label: 'Run and schedule' }]} /></div>
 
+    ${tab === 'run' && busyCount ? html`<div class="ss2-note ss2-row-wrap" style="margin-bottom:12px"><${Icon} name="activity" size=${18} /><span class="ss2-grow">${plural(running.length, 'job')} running, ${queued.length} waiting</span>
+        <${Button} size="sm" variant="ghost" onClick=${() => setTab('jobs')}>View jobs<//></div>` : null}
     ${tab === 'run' ? html`<div class="ss2-jobtypes">
         ${typesRes.loading && !types.length ? [1, 2, 3, 4].map((i) => html`<${Skeleton} key=${i} h=${130} r="14px" />`) : null}
         ${typesRes.error && !types.length ? html`<${ErrorState} error=${typesRes.error} onRetry=${typesRes.reload} />` : null}
-        ${types.map((t) => html`<${TypeCard} key=${t.type_id} t=${t} schedule=${schedules[t.type_id]} active=${activeTypes.has(t.type_id)} onRun=${run} onSchedule=${saveSchedule} />`)}
+        ${types.map((t) => html`<${TypeCard} key=${t.type_id} t=${t} schedule=${schedules[t.type_id]} active=${isActive(t.type_id)} onRun=${run} onSchedule=${saveSchedule} />`)}
       </div>`
     : html`<div class="ss2-stack">
         <${Section} title="Running and waiting">

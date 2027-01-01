@@ -21,8 +21,25 @@ export function createMock() {
   }
   for (let i = 0; i < 9; i++) add('duplicate_scenes', { source_scene_id: String(700 + i), source_summary: { title: `Duplicate Source ${i}`, studio: 'Mock Studio', performers: [NAMES[i % 8]], duration: 1800 + i * 60 }, match_count: 1 + (i % 3), top_confidence: 0.97 - i * 0.02, grouped: true,
     duplicate_matches: Array.from({ length: 1 + (i % 3) }, (_, k) => ({ recommendation_id: 2000 + i * 5 + k, match_scene_id: String(800 + i * 5 + k), confidence: 0.97 - i * 0.02, reasoning: ['Same fingerprint', 'Similar duration'], match_summary: { title: `Duplicate Match ${i}.${k}`, studio: 'Mock Studio', performers: [NAMES[i % 8]], duration: 1810 + i * 60 } })) }, 0.97 - i * 0.02);
-  for (let i = 0; i < 12; i++) add('upstream_performer_changes', { endpoint: 'stashdb.org', endpoint_name: 'StashDB', stash_box_id: `mock-${i}`, performer_id: String(300 + i), performer_name: NAMES[i % 8], upstream_updated_at: iso(60 * i), upstream_status: 'active',
-    changes: [{ field: 'country', field_label: 'Country', local_value: 'US', upstream_value: 'CA', merge_type: 'simple' }, ...(i % 2 ? [{ field: 'aliases', field_label: 'Aliases', local_value: ['A'], upstream_value: ['A', 'B'], merge_type: 'list' }] : [])] }, null);
+  for (let i = 0; i < 12; i++) add('upstream_performer_changes', { endpoint: 'https://stashdb.org/graphql', endpoint_name: 'StashDB', stash_box_id: `mock-${i}`, performer_id: String(300 + i), performer_name: NAMES[i % 8], performer_disambiguation: '', performer_image_path: null, upstream_updated_at: iso(60 * i), upstream_status: 'active',
+    changes: [
+      { field: 'country', field_label: 'Country', local_value: 'US', upstream_value: 'CA', merge_type: 'simple' },
+      { field: 'gender', field_label: 'Gender', local_value: 'FEMALE', upstream_value: 'TRANSGENDER_FEMALE', merge_type: 'simple' },
+      ...(i % 2 ? [{ field: 'aliases', field_label: 'Aliases', local_value: ['Ali A', 'Ali B'], upstream_value: ['ali a', 'Ali C'], merge_type: 'alias_list' },
+        { field: 'name', field_label: 'Name', local_value: NAMES[i % 8], upstream_value: NAMES[i % 8] + ' Jr', merge_type: 'name' }] : []),
+      ...(i === 2 ? [{ field: 'tattoos', field_label: 'Tattoos', local_value: 'Left arm', upstream_value: '', merge_type: 'text' }] : []),
+      ...(i === 3 ? [{ field: 'name', field_label: 'Name', local_value: 'Conflict Name', upstream_value: 'Conflict Name 2', merge_type: 'name' }] : [])] }, null);
+  add('upstream_performer_changes', { endpoint: 'https://stashdb.org/graphql', endpoint_name: 'StashDB', stash_box_id: 'mock-merged', performer_id: '399', performer_name: 'Merged Person', upstream_status: 'merged', relink: { old_stashbox_id: 'old-id', new_stashbox_id: 'new-id', stash_ids_after_relink: [{ endpoint: 'https://stashdb.org/graphql', stash_id: 'new-id' }] }, changes: [] }, null);
+  add('upstream_performer_changes', { endpoint: 'https://stashdb.org/graphql', endpoint_name: 'StashDB', stash_box_id: 'mock-cosmetic', performer_id: '398', performer_name: 'Cosmetic Only', upstream_status: 'active', changes: [{ field: 'country', field_label: 'Country', local_value: 'us ', upstream_value: 'US', merge_type: 'simple' }] }, null);
+  for (let i = 0; i < 2; i++) add('upstream_tag_changes', { endpoint: 'https://stashdb.org/graphql', endpoint_name: 'StashDB', stash_box_id: `tag-${i}`, tag_id: String(40 + i), tag_name: `Tag ${i}`, changes: [{ field: 'name', field_label: 'Name', local_value: `Tag ${i}`, upstream_value: `Tag ${i} Renamed`, merge_type: 'name' }, { field: 'description', field_label: 'Description', local_value: '', upstream_value: 'Upstream description', merge_type: 'text' }] }, null);
+  for (let i = 0; i < 2; i++) add('upstream_studio_changes', { endpoint: 'https://stashdb.org/graphql', endpoint_name: 'StashDB', stash_box_id: `studio-${i}`, studio_id: String(60 + i), studio_name: `Mock Studio ${i}`, changes: [{ field: 'url', field_label: 'URL', local_value: '', upstream_value: 'https://studio.example/', merge_type: 'simple' }, { field: 'parent_studio', field_label: 'Parent studio', local_value: null, upstream_value: 'uuid-parent', local_display: null, upstream_display: 'Parent Network', merge_type: 'simple' }] }, null);
+  for (let i = 0; i < 3; i++) add('upstream_scene_changes', { endpoint: 'https://stashdb.org/graphql', endpoint_name: 'StashDB', stash_box_id: `scene-${i}`, scene_id: String(1200 + i), scene_name: `Upstream Scene ${i}`,
+    current_performer_ids: ['5'], current_tag_ids: ['7', '8'], current_studio_id: '1', current_studio: { id: '1', name: 'Mock Studio' },
+    changes: [{ field: 'title', field_label: 'Title', local_value: `Upstream Scene ${i}`, upstream_value: `Upstream Scene ${i} (Remastered)`, merge_type: 'name' }, { field: 'date', field_label: 'Date', local_value: '', upstream_value: '2024-03-0' + (i + 1), merge_type: 'simple' },
+      { field: 'urls', field_label: 'URLs', local_value: [], upstream_value: ['https://studio.example/scene-' + i], merge_type: 'alias_list' }],
+    studio_change: i === 1 ? { local: null, upstream: { id: 'st-new', name: 'Brand New Studio' } } : null,
+    performer_changes: { added: [{ id: 'pf-1', name: NAMES[1], local_match: { id: '6' } }, { id: 'pf-2', name: i === 2 ? 'Ambig Person' : 'Fresh Face', gender: 'FEMALE', aliases: ['FF'] }], removed: [{ id: 'pf-3', name: 'Gone Person' }], alias_changed: [] },
+    tag_changes: { added: [{ id: 'tg-1', name: 'Known Tag', local_match: { id: '9' } }, { id: 'tg-2', name: 'New Tag' }], removed: [{ id: 'tg-3', name: 'Old Tag' }] } }, null);
   for (let i = 0; i < 6; i++) add('scene_fingerprint_match', { local_scene_id: String(900 + i), local_scene_title: `Unmatched Scene ${i}`, endpoint: 'https://stashdb.org/graphql', endpoint_name: 'StashDB', stashbox_scene_id: `sb-${i}`, stashbox_scene_title: `Catalogue Title ${i}`, stashbox_studio: 'Mock Studio', stashbox_studio_id: 'studio-1', stashbox_performer_links: [{ id: 'p1', name: NAMES[i % 8] }], stashbox_date: '2024-05-0' + (1 + i),
     duration_local: 1800 + i * 30, canonical_duration_remote: i % 3 === 0 ? 4800 : 1805 + i * 30, canonical_duration_submissions: 12, duration_mismatch: i % 3 === 0, duration_agreement: i % 3 !== 0,
     match_count: 2 + (i % 2), total_local_fingerprints: 3, match_percentage: 67 + (i % 2) * 33, high_confidence: i % 2 === 0,
@@ -73,7 +90,21 @@ export function createMock() {
       r.status = m[2] === 'resolve' ? 'resolved' : m[2] === 'undismiss' ? 'pending' : 'dismissed'; return { success: true };
     }
     if ((m = path.match(/^\/recommendations\/scene\/(\d+)$/))) return { id: m[1], title: `Synthetic scene ${m[1]}`, date: '2024-01-15', studio: { id: '1', name: 'Mock Studio' }, performers: [{ id: '5', name: NAMES[0] }], paths: {}, sceneStreams: [] };
+    if (path === '/recommendations/settings') return { settings: { normalize_enum_display: true } };
     if (path.startsWith('/recommendations/actions/')) {
+      const act = path.slice('/recommendations/actions/'.length);
+      if (act === 'find-linked-entity') return { result: body.stashbox_id === 'tg-1' ? { id: '9', name: 'Known Tag' } : null };
+      if (act === 'search-entities') return { results: [{ id: '71', name: body.query + ' (local)', disambiguation: '', linked: false, aliases: [], stash_ids: [] }, { id: '72', name: 'Other ' + body.entity_type, linked: true, aliases: [], stash_ids: [] }] };
+      if (act === 'link-entity') return { success: true };
+      if (act === 'create-performer') {
+        if (String(body.stashbox_data.name).startsWith('Ambig') && !body.resolved_performer_id && !body.force_create) return { success: false, ambiguous: true, candidates: [{ id: '81', name: 'Ambig Person', alias_list: ['AP'] }, { id: '82', name: 'Ambig Person B', alias_list: [] }], source: 'StashDB' };
+        return { success: true, performer: { id: body.resolved_performer_id || '90', name: body.stashbox_data.name } };
+      }
+      if (act === 'create-tag') return { success: true, tag: { id: '91', name: body.stashbox_data.name } };
+      if (act === 'create-studio') return { success: true, studio: { id: '92', name: body.stashbox_data.name } };
+      if (act === 'upstream-scene-preview') return { title: 'Upstream Title', date: '2024-03-01', duration: 1900, cover_url: null, studio: { name: 'Mock Studio' }, performers: [{ name: NAMES[1] }, { name: 'Fresh Face' }] };
+      if (act === 'accept-scene-change') return body.rec_id % 4 === 0 && !Object.keys(body.resolutions || {}).length ? { success: false, ambiguous: [{ stashbox_id: 'pf-2', name: 'Ambig Person', candidates: [{ id: '81', name: 'Ambig Person', alias_list: [] }] }] } : { success: true, action: 'accepted', ensured_performers_count: 1, ensured_tags_count: 0 };
+      if (act === 'update-performer' && body.fields && body.fields.name === 'Fail Please') throw new ApiError(400, 'Name conflict: different disambiguation');
       if (path.endsWith('accept-scene-face-matches') && body && body.selections && body.selections.some((x) => x.recommendation_id === 1001) && !body.selections.some((x) => x.resolved_performer_id || x.force_create))
         return { success: false, ambiguous: [{ recommendation_id: 1001, name: NAMES[1], candidates: [{ id: '5', name: NAMES[1], alias_list: ['Sam O'] }, { id: '6', name: NAMES[1] + ' B', alias_list: [] }] }] };
       return { success: true, auto_dismissed_rec_ids: [] };

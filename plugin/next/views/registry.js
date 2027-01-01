@@ -79,8 +79,12 @@ export const TYPE_META = {
     blurb: 'Scenes whose stash-box entry changed. Review metadata, performers, studio and tags.',
     summarize: (r) => {
       const d = r.details || {};
-      const ch = d.changes || [];
-      return { title: d.scene_title || d.title || `Scene ${d.scene_id || r.target_id}`, subtitle: ch.slice(0, 3).map((c) => c.field_label || c.field).join(', '), image: null, badges: [] };
+      const parts = (d.changes || []).slice(0, 3).map((c) => c.field_label || c.field);
+      const pc = d.performer_changes || {}; const tc = d.tag_changes || {};
+      if ((pc.added || []).length) parts.push(`+${pc.added.length} performer${pc.added.length > 1 ? 's' : ''}`);
+      if ((tc.added || []).length) parts.push(`+${tc.added.length} tag${tc.added.length > 1 ? 's' : ''}`);
+      if (d.studio_change != null) parts.push('studio');
+      return { title: d.scene_name || d.scene_title || d.title || `Scene ${d.scene_id || r.target_id}`, subtitle: parts.join(', '), image: d.scene_id ? `/scene/${d.scene_id}/screenshot` : null, badges: [d.endpoint_name && { tone: 'neutral', text: d.endpoint_name }].filter(Boolean) };
     },
   }),
   upstream_tag_changes: base({

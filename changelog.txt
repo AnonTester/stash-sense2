@@ -1,5 +1,12 @@
 ## 2027-01-01
 
+### 0.42.3 (plugin)
+- New (new layout): applying upstream changes to performers, tags, studios and scenes now works in the new layout:
+  per-field choice of yours/upstream/edited value, alias and URL merging, name-conflict handling, merged-upstream
+  relinking, linking or creating missing performers/tags/studios for scene updates, and bulk accept.
+- Change (new layout): starting a job in Activity no longer switches tabs, so several jobs can be started in a row.
+- Change (new layout): performer photos and scene images are shown uncropped with small corners.
+
 ### 0.42.1 (plugin)
 - New: optional redesigned dashboard for phone and desktop (Home, Review inbox, Identify, Activity, Library, Settings).
   Switch with "Try the new UI" / "Classic layout"; the classic dashboard is unchanged and stays the default.

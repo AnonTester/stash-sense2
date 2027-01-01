@@ -15,7 +15,7 @@
   mount(document.getElementById('app'), {
     runOp: async () => { throw new Error('no proxy in dev harness'); }, sidecarUrl: '', mock, branding: 'Stash',
     pluginVersion: '0.42.0-dev', minSidecarVersion: '0.35.0', compareVersions: cmp,
-    logoUrl: '../../logo/stash-sense-logo.svg', stashGraphql: async () => ({ findScenes: { count: 3, scenes: [1, 2, 3].map((i) => ({ id: String(500 + i), title: `Sample Scene ${500 + i}`, date: '2024-01-1' + i, paths: { screenshot: null }, performers: [{ name: 'Alex Rivera' }] })) } }),
+    logoUrl: '../../logo/stash-sense-logo.svg', stashGraphql: async (q, v) => q.includes('findPerformers') ? { findPerformers: { performers: v.name === 'Conflict Name 2' ? [{ id: '55', name: v.name, disambiguation: '', image_path: null, scene_count: 7 }] : [] } } : q.includes('findPerformer(') ? { findPerformer: { id: v.id } } : ({ findScenes: { count: 3, scenes: [1, 2, 3].map((i) => ({ id: String(500 + i), title: `Sample Scene ${500 + i}`, date: '2024-01-1' + i, paths: { screenshot: null }, performers: [{ name: 'Alex Rivera' }] })) } }),
     switchToClassic: () => alert('switch to classic'),
   });
 </script></body></html>
