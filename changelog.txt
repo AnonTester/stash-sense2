@@ -1,5 +1,8 @@
 ## 2027-01-01
 
+### 0.45.1 (plugin)
+- Fix (new layout): "Back to Stash" is hidden in the sidebar and the phone menu while Stash's own navigation bar is shown.
+
 ### 0.51.0 (sidecar)
 - Feature: the dashboard's photo Identify history (picture, source, result) is stored on the sidecar
   (`identify_history.db`, new `/identify/history` endpoints), so it is the same on every device.

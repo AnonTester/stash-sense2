@@ -100,7 +100,9 @@ function App({ env }) {
   const health = useApi('/health', { ttl: 30000, poll: 60000 });
   const counts = useApi('/recommendations/counts', { ttl: 10000, poll: 45000 });
 
-  const ctx = useMemo(() => ({ env, route, navigate, health, counts, prefs, setPref }), [env, route, navigate, health, counts, prefs, setPref]);
+  // Stash's own bar is on screen (for the current screen size): it already has the way back, so "Back to Stash" is redundant.
+  const stashBar = insets.top > 0 || insets.bottom > 0;
+  const ctx = useMemo(() => ({ env, route, navigate, health, counts, prefs, setPref, stashBar }), [env, route, navigate, health, counts, prefs, setPref, stashBar]);
   const totalPending = counts.data ? counts.data.total_pending : null;
 
   const View = { home: Home, review: Review, identify: Identify, activity: Activity, library: Library, settings: Settings }[route.tab] || Home;
@@ -116,7 +118,7 @@ function App({ env }) {
           ${n.tab === 'review' && totalPending ? html`<span class="ss2-nav-badge">${totalPending}</span>` : null}
         </button>`)}
         <div class="ss2-rail-foot">
-          <a class="ss2-nav-item" href="/"><${Icon} name="arrow-left" /><span>Back to Stash</span></a>
+          ${stashBar ? null : html`<a class="ss2-nav-item" href="/"><${Icon} name="arrow-left" /><span>Back to Stash</span></a>`}
           <button class="ss2-nav-item" onClick=${env.switchToClassic}><${Icon} name="undo" /><span>Classic layout</span></button>
           <div class="ss2-rail-meta">Plugin ${env.pluginVersion}${health.data ? ` · sidecar ${health.data.version}` : ''}</div>
         </div>
@@ -140,13 +142,13 @@ function App({ env }) {
 }
 
 function openMore(ctx) {
-  const { navigate, env } = ctx;
+  const { navigate, env, stashBar } = ctx;
   openModal({
     title: 'More', size: 'sm',
     render: (close) => html`<div class="ss2-stack" style="padding-bottom:16px">
       <${MoreItem} icon="library" label="Library" sub="Database, models, coverage" onClick=${() => { close(); navigate({ tab: 'library' }); }} />
       <${MoreItem} icon="settings" label="Settings" sub="Matching, endpoints, appearance" onClick=${() => { close(); navigate({ tab: 'settings' }); }} />
-      <${MoreItem} icon="arrow-left" label="Back to Stash" sub="Leave the dashboard" onClick=${() => { location.href = '/'; }} />
+      ${stashBar ? null : html`<${MoreItem} icon="arrow-left" label="Back to Stash" sub="Leave the dashboard" onClick=${() => { location.href = '/'; }} />`}
       <${MoreItem} icon="undo" label="Use classic layout" sub="Switch back to the original dashboard" onClick=${() => { close(); env.switchToClassic(); }} />
     </div>`,
   });
