@@ -11,6 +11,7 @@ import { relativeUrl } from '../../util.js';
 import { duration as fmtDuration } from '../../format.js';
 import { registerDetail } from '../registry.js';
 import { ExtLink, stashboxBase, scenePreview } from './common.js';
+import { scrubFor } from '../../scrub.js';
 import { resolveRec } from './actions.js';
 import { AmbiguousChooser } from './facematch.js';
 import { filterRealChanges, initialRows, collectFields, quickSelect, STALE_SCENE } from './upstreamlogic.js';
@@ -120,8 +121,8 @@ function EntityRow({ type, endpoint, item, linked, setLinked, checked, setChecke
     ${note || null}</div>`;
 }
 
-const SceneBox = ({ label, img, preview, title, href, lines }) => html`<div class="ss2-scenebox"><div class="ss2-muted ss2-small">${label}</div>
-  <${Thumb} src=${img} preview=${preview} ratio="16 / 9" fallback="film" class="ss2-scenebox-img" />
+const SceneBox = ({ label, img, preview, scrub, title, href, lines }) => html`<div class="ss2-scenebox"><div class="ss2-muted ss2-small">${label}</div>
+  <${Thumb} src=${img} preview=${preview} scrub=${scrub} ratio="16 / 9" fallback="film" class="ss2-scenebox-img" />
   <div class="ss2-scenebox-title">${href ? html`<${ExtLink} href=${href}>${title || 'Unknown'}<//>` : (title || 'Unknown')}</div>
   ${lines.filter(Boolean).map((l, i) => html`<div key=${i} class="ss2-small ss2-muted">${l}</div>`)}</div>`;
 
@@ -200,7 +201,7 @@ function SceneEditor({ rec, onDone }) {
       ${d.endpoint_name ? html`<${Badge}>${d.endpoint_name}<//>` : null}
       ${base && d.stash_box_id ? html`<${ExtLink} href=${`${base}/scenes/${d.stash_box_id}`}>Open on ${d.endpoint_name || 'stash-box'}<//>` : null}</div>
     <div class="ss2-scenepair">
-      <${SceneBox} label="Your scene" img=${relativeUrl(sc.paths && sc.paths.screenshot)} preview=${scenePreview(sc)} title=${sc.title || d.scene_name} href=${null}
+      <${SceneBox} label="Your scene" img=${relativeUrl(sc.paths && sc.paths.screenshot)} preview=${scenePreview(sc)} scrub=${scrubFor(d.scene_id)} title=${sc.title || d.scene_name} href=${null}
         lines=${[sc.studio && sc.studio.name && `Studio: ${sc.studio.name}`, (sc.performers || []).length ? `Performers: ${sc.performers.map((p) => p.name).join(', ')}` : null, sc.date && `Date: ${sc.date}`]} />
       <${SceneBox} label="Stash-box" img=${up && up.cover_url} title=${up && up.title} href=${base && d.stash_box_id ? `${base}/scenes/${d.stash_box_id}` : null}
         lines=${[up && up.studio && `Studio: ${up.studio.name}`, upPerformers.length ? `Performers: ${upPerformers.map((p) => p.name || '').join(', ')}` : null, up && up.date && `Date: ${up.date}`, up && up.duration && `Duration: ${fmtDuration(up.duration)}`]} /></div>

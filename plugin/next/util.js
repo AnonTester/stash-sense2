@@ -13,6 +13,7 @@ export function isStashAsset(url) {
     // Exact Stash media routes only: other sites also use /performer/<n>/... paths (e.g. CDNs), which must stay external.
     return /^\/(performer|studio|tag|group|movie)\/\d+\/(image|frontimage|backimage)$/.test(path)
       || /^\/scene\/\d+\/(screenshot|preview|webp|stream[^/]*|vtt\/[^/]+|sprite|caption)$/.test(path)
+      || /^\/scene\/[0-9a-f]{8,}_(sprite\.jpg|thumbs\.vtt)$/.test(path) // sprite sheet + index, keyed by file hash
       || /^\/image\/\d+\/(thumbnail|preview|image)$/.test(path)
       || /^\/gallery\/\d+\/(cover|preview)$/.test(path);
   } catch { return false; }

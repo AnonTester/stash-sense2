@@ -2,6 +2,7 @@
 import { html, useState, useRef, useEffect, render, createContext, useContext } from '../vendor/index.js';
 import { Icon } from './icons.js';
 import { isStashAsset, relativeUrl } from '../util.js';
+import { frameAt, frameStyle, clock } from '../scrub.js';
 
 /** The detail pane provides its footer element here; ActionBar renders into it. */
 export const FooterContext = createContext(null);
@@ -121,18 +122,58 @@ export function Field({ label, hint, children }) {
 // Only one preview plays at a time.
 let playingPreview = null; // { token, stop } of the preview that is playing
 
-export function Thumb({ src: rawSrc, alt = '', ratio = '1 / 1', round = false, fallback = 'image', class: cls, size, preview: rawPreview }) {
+export function Thumb({ src: rawSrc, alt = '', ratio = '1 / 1', round = false, fallback = 'image', class: cls, size, preview: rawPreview, scrub }) {
   const src = rawSrc && isStashAsset(rawSrc) ? relativeUrl(rawSrc) : rawSrc; // Stash media must never keep a LAN address
   const preview = rawPreview && isStashAsset(rawPreview) ? relativeUrl(rawPreview) : rawPreview;
   const [failed, setFailed] = useState(false);
   const [previewFailed, setPreviewFailed] = useState(false);
   const [playing, setPlaying] = useState(false);
   const video = useRef(null);
+  const box = useRef(null);
+  // Sprite scrubbing: `scrub` is a lazy loader (scrub.js); nothing is fetched until the cover is touched.
+  const [sc, setSc] = useState({ status: 'idle', data: null });
+  const scRef = useRef('idle');
+  const [pos, setPos] = useState(null); // fraction 0..1 along the strip while scrubbing
+  const resumeAfter = useRef(false);
+  const hideTimer = useRef(null);
   const token = useRef({}).current; // identifies this thumb among all of them
   useEffect(() => setFailed(false), [src]);
   useEffect(() => { setPreviewFailed(false); setPlaying(false); }, [preview]);
-  useEffect(() => () => { if (playingPreview && playingPreview.token === token) playingPreview = null; }, []);
+  useEffect(() => { scRef.current = 'idle'; setSc({ status: 'idle', data: null }); setPos(null); }, [scrub]);
+  useEffect(() => () => { clearTimeout(hideTimer.current); if (playingPreview && playingPreview.token === token) playingPreview = null; }, []);
   const style = { aspectRatio: ratio, ...(size ? { width: typeof size === 'number' ? `${size}px` : size } : null) };
+
+  const ensure = () => {
+    if (!scrub || scRef.current !== 'idle') return;
+    scRef.current = 'loading'; setSc({ status: 'loading', data: null });
+    scrub().then((d) => { scRef.current = d ? 'ready' : 'none'; setSc(d ? { status: 'ready', data: d } : { status: 'none', data: null }); });
+  };
+  const scrubTo = (fraction) => {
+    ensure(); clearTimeout(hideTimer.current);
+    const v = video.current;
+    if (v && !v.paused) { resumeAfter.current = true; v.pause(); }
+    setPos(Math.min(1, Math.max(0, fraction)));
+  };
+  const endScrub = (delay = 0) => {
+    clearTimeout(hideTimer.current);
+    const done = () => {
+      setPos(null);
+      const v = video.current;
+      if (resumeAfter.current && v) { resumeAfter.current = false; const p = v.play(); if (p && p.catch) p.catch(() => {}); }
+      resumeAfter.current = false;
+    };
+    if (delay) hideTimer.current = setTimeout(done, delay); else done();
+  };
+  const fractionOf = (e) => { const r = e.currentTarget.getBoundingClientRect(); return r.width ? (e.clientX - r.left) / r.width : 0; };
+  const strip = scrub && sc.status !== 'none' ? {
+    onPointerEnter: (e) => { if (e.pointerType === 'mouse') scrubTo(fractionOf(e)); },
+    onPointerMove: (e) => { if (e.pointerType === 'mouse' || e.buttons) scrubTo(fractionOf(e)); },
+    onPointerLeave: (e) => { if (e.pointerType === 'mouse') endScrub(); },
+    onPointerDown: (e) => { if (e.pointerType !== 'mouse') { try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* not supported */ } scrubTo(fractionOf(e)); } },
+    onPointerUp: (e) => { if (e.pointerType !== 'mouse') endScrub(900); },
+    onPointerCancel: () => endScrub(),
+    onClick: (e) => e.stopPropagation(), // dragging along the strip must not also start or stop the preview
+  } : null;
 
   function stop() {
     const v = video.current; if (v) { v.pause(); try { v.currentTime = 0; } catch { /* not loaded yet */ } }
@@ -146,21 +187,44 @@ export function Thumb({ src: rawSrc, alt = '', ratio = '1 / 1', round = false, f
     const p = v.play(); if (p && p.catch) p.catch(() => { setPlaying(false); });
   };
   const canPreview = !!preview && !previewFailed && !failed;
+  const canScrub = !!scrub && sc.status !== 'none' && !failed;
   const reduceMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const interactive = canPreview ? {
-    role: 'button', tabIndex: 0, 'aria-label': playing ? 'Stop preview' : 'Play preview', 'aria-pressed': playing ? 'true' : 'false',
-    onPointerEnter: (e) => { if (e.pointerType === 'mouse' && !reduceMotion) start(); },
-    onPointerLeave: (e) => { if (e.pointerType === 'mouse') stop(); },
-    onClick: () => { if (playing) stop(); else start(); },
-    onKeyDown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (playing) stop(); else start(); } },
-    onBlur: stop,
+  const toggle = () => { if (playing) stop(); else start(); };
+  const interactive = canPreview || canScrub ? {
+    tabIndex: 0,
+    ...(canPreview ? { role: 'button', 'aria-pressed': playing ? 'true' : 'false' } : { role: 'img' }),
+    'aria-label': canPreview ? (playing ? 'Stop preview' : 'Play preview') : (alt || 'Scene cover') + ' (arrow keys scrub through the scene)',
+    'aria-keyshortcuts': canScrub ? 'ArrowLeft ArrowRight' : undefined,
+    onPointerEnter: (e) => { if (e.pointerType === 'mouse') { ensure(); if (canPreview && !reduceMotion) start(); } },
+    onPointerLeave: (e) => { if (e.pointerType === 'mouse') { stop(); endScrub(); } },
+    onClick: () => { if (canPreview) toggle(); },
+    onKeyDown: (e) => {
+      if (canPreview && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); toggle(); }
+      else if (canScrub && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) { e.preventDefault(); scrubTo((pos == null ? 0 : pos) + (e.key === 'ArrowRight' ? 0.05 : -0.05)); }
+      else if (e.key === 'Escape' && pos != null) { e.stopPropagation(); endScrub(); } // only closes the scrubber, not the pane behind it
+    },
+    onBlur: () => { stop(); endScrub(); },
   } : null;
 
-  return html`<div class=${cx('ss2-thumb', round && 'is-round', canPreview && 'has-preview', playing && 'is-playing', cls)} style=${style} ...${interactive}>
+  const ready = sc.status === 'ready' ? sc.data : null;
+  let overlay = null;
+  if (ready && pos != null) {
+    const hit = frameAt(ready.cues, pos);
+    const r = box.current ? box.current.getBoundingClientRect() : { width: 0, height: 0 };
+    overlay = html`<div class="ss2-scrub-view" aria-hidden="true">
+      <div class="ss2-scrub-frame" style=${`background-image:url("${ready.sprite}");${frameStyle(hit.cue, ready.sheet, r.width, r.height)}`}></div>
+      <span class="ss2-scrub-time" style=${`left:${Math.min(88, Math.max(12, pos * 100))}%`}>${clock(hit.time)}</span>
+    </div>
+    <div class="ss2-scrub-bar" aria-hidden="true"><i style=${`width:${(pos * 100).toFixed(2)}%`}></i></div>`;
+  }
+
+  return html`<div ref=${box} class=${cx('ss2-thumb', round && 'is-round', canPreview && 'has-preview', canScrub && 'has-scrub', playing && 'is-playing', pos != null && 'is-scrubbing', cls)} style=${style} ...${interactive}>
     ${src && !failed ? html`<img src=${src} alt=${alt} loading="lazy" decoding="async" onError=${() => setFailed(true)} />`
       : html`<span class="ss2-thumb-fallback"><${Icon} name=${fallback} size=${22} /></span>`}
     ${canPreview ? html`<video ref=${video} class="ss2-thumb-video" muted loop playsinline preload="none" aria-hidden="true" onError=${() => { setPreviewFailed(true); setPlaying(false); }}></video>
       <span class="ss2-thumb-play" aria-hidden="true"><${Icon} name=${playing ? 'pause' : 'play'} size=${14} /></span>` : null}
+    ${overlay}
+    ${strip ? html`<div class="ss2-scrub-strip" ...${strip}></div>` : null}
   </div>`;
 }
 

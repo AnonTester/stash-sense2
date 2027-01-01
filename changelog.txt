@@ -1,5 +1,9 @@
 ## 2027-01-01
 
+### 0.46.0 (plugin)
+- Feature (new layout): scene covers with a preview also support sprite scrubbing like Stash's own scene cards: move along the bottom
+  of the cover (or drag there on a touch screen, or use the arrow keys) to see the frame at that point, with a seek bar and time.
+
 ### 0.45.3 (plugin)
 - Fix (new layout): scene covers in duplicate scenes, the Stash-box tagger and upstream scene changes play the scene's preview
   video again (hover with a mouse, tap or Enter elsewhere), as in the classic layout.

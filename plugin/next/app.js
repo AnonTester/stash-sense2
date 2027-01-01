@@ -15,6 +15,7 @@ import { Identify } from './views/identify.js';
 import { Activity } from './views/activity.js';
 import { Library } from './views/library.js';
 import { Settings } from './views/settings.js';
+import { configureScrub } from './scrub.js';
 
 const NAV = [
   { tab: 'home', label: 'Home', icon: 'home' },
@@ -192,6 +193,7 @@ export function mount(host, env) {
   unmount();
   rootEl = host;
   configure({ runOp: env.runOp, sidecarUrl: env.sidecarUrl, mock: env.mock || null });
+  configureScrub(env.stashGraphql);
   render(html`<${App} env=${env} />`, host);
 }
 
