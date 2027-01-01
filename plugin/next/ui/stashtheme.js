@@ -28,6 +28,7 @@ const contrast = (a, b) => { const [hi, lo] = [luminance(a), luminance(b)].sort(
 export function deriveTokens(s) {
   const bg = s.bg; const text = s.text;
   if (!solid(bg) || !solid(text)) return null;
+  if (contrast(text, bg) < 4.5) return null; // unreadable text on this background: not a usable look, use the built-in theme
   const dark = luminance(bg) < 0.4;
   const surface = solid(s.card) && contrast(s.card, bg) > 1.02 ? s.card : mix(bg, text, 0.06);
   const surface2 = solid(s.raised) && contrast(s.raised, surface) > 1.02 ? s.raised : mix(surface, text, 0.06);

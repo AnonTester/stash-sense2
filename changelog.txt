@@ -1,5 +1,16 @@
 ## 2027-01-01
 
+### 0.44.0 (plugin)
+- Feature (new layout): Home has a "Run analysis" section with one-tap buttons that queue a whole group of jobs: Upstream
+  metadata, Duplicate checks, Fingerprints and identify, Database and index, plus "Update all". Jobs already queued or
+  running are skipped. Activity still has every job on its own, with schedules.
+- Change (new layout): Identify is now only for loose photos: upload (or take) photos, paste an image or link, or drop
+  them on the page. Faces are outlined on the picture with their possible matches beside it. Scenes are no longer listed
+  there (they are covered by the analysis jobs, Review > Face matches, and the scene page).
+- Feature (new layout): every photo identified is kept in a history with its source (file name or link), the picture at
+  reduced size and the result. Entries can be re-run, deleted one by one (with undo) or all at once. The history is stored
+  in the browser, not on the server.
+
 ### 0.43.0 (plugin)
 - Feature (new layout): new Settings > Appearance. Theme can follow Stash ("Stash theme", now the default, takes its colours
   from whatever theme Stash is showing) or stay Auto, Dark or Light. The theme switch moved out of the sidebar and menu.

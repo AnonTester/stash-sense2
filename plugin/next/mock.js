@@ -64,7 +64,10 @@ export function createMock() {
   const calls = [];
   const schedules = {};
   const interval = [{ hours: 24, label: 'Every day' }, { hours: 168, label: 'Every week' }];
-  const JOB_TYPES = [['scene_face_match', 'Face Recommendations', 'gpu'], ['scene_fingerprint_match', 'Scene Stash-Box Tagger', 'network'], ['duplicate_scenes', 'Duplicate Scene Detection', 'light'], ['upstream_performer_changes', 'Upstream Performer Changes', 'network']]
+  const JOB_TYPES = [['scene_face_match', 'Face Recommendations', 'gpu'], ['scene_fingerprint_match', 'Scene Stash-Box Tagger', 'network'], ['duplicate_scenes', 'Duplicate Scene Detection', 'light'],
+    ['upstream_performer_changes', 'Upstream Performer Change Detection', 'network'], ['upstream_studio_changes', 'Upstream Studio Change Detection', 'network'], ['upstream_tag_changes', 'Upstream Tag Change Detection', 'network'],
+    ['upstream_scene_changes', 'Upstream Scene Change Detection', 'network'], ['duplicate_performer', 'Duplicate Performer Detection', 'light'], ['duplicate_scene_files', 'Duplicate Scene File Detection', 'light'],
+    ['fingerprint_generation', 'Fingerprint Missing', 'gpu'], ['fingerprint_refresh_outdated', 'Refresh Outdated', 'gpu'], ['database_update', 'Database Update', 'light'], ['local_performer_sync', 'Local Performer Sync', 'gpu']]
     .map(([id, name, res]) => ({ type_id: id, display_name: name, description: 'Synthetic job type for the dev harness', resource: res, effective_resource: res, default_priority: 50, supports_incremental: true, schedulable: true, default_interval_hours: 168, allowed_intervals: interval }));
   const jobs = [
     { id: 3, type: 'scene_face_match', status: 'running', items_total: 200, items_processed: 64, progress_label: 'Face Recommendations', triggered_by: 'user', created_at: iso(5) },
@@ -119,6 +122,13 @@ export function createMock() {
         return { success: false, ambiguous: [{ recommendation_id: 1001, name: NAMES[1], candidates: [{ id: '5', name: NAMES[1], alias_list: ['Sam O'] }, { id: '6', name: NAMES[1] + ' B', alias_list: [] }] }] };
       return { success: true, auto_dismissed_rec_ids: [] };
     }
+    if (path === '/identify' && method === 'POST') {
+      if (body.image_url && /fail/.test(body.image_url)) throw new ApiError(400, 'Failed to fetch image: 403 Forbidden');
+      const box = (x, y, w, h) => ({ x, y, width: w, height: h, confidence: 0.99 });
+      const cand = (i, conf) => ({ stashdb_id: `mock-${i}`, name: NAMES[i % 8], confidence: conf, distance: 1 - conf, endpoint: 'stashdb.org', country: 'US', image_url: null, already_tagged: false });
+      if (body.image_url && /none/.test(body.image_url)) return { faces: [], face_count: 0 };
+      return { face_count: 2, faces: [{ box: box(120, 90, 160, 160), matches: [cand(0, 0.86), cand(1, 0.52), cand(2, 0.41)] }, { box: box(420, 130, 140, 140), matches: [] }] };
+    }
     if (path === '/identify/scene' && method === 'POST') return { scene_id: body.scene_id, frames_analyzed: 40, frames_requested: 40, faces_detected: 31, persons: [
       { person_id: 0, frame_count: 22, best_match: { name: NAMES[0], confidence: 0.83, stashdb_id: 'mock-0', endpoint: 'stashdb.org', top_timestamps_sec: [65, 190, 420] }, all_matches: [
         { name: NAMES[0], confidence: 0.83, stashdb_id: 'mock-0', endpoint: 'stashdb.org', top_timestamps_sec: [65, 190, 420] }, { name: NAMES[1], confidence: 0.61, stashdb_id: 'mock-1', endpoint: 'stashdb.org', top_timestamps_sec: [90] }] },
@@ -126,8 +136,8 @@ export function createMock() {
     if (path === '/queue/status') return { queued: jobs.filter((j) => j.status === 'queued').length, running: jobs.filter((j) => j.status === 'running').length, running_jobs: jobs.filter((j) => j.status === 'running') };
     if (path === '/queue/types') return { types: JOB_TYPES };
     if (path === '/queue/schedules') return { schedules: JOB_TYPES.map((t) => ({ type: t.type_id, enabled: schedules[t.type_id] ? 1 : 0, interval_hours: t.default_interval_hours, priority: 50, last_run_at: null, next_run_at: schedules[t.type_id] ? '2027-01-08 04:00:00' : null })) };
-    if (path === '/queue' && method === 'GET') return { jobs };
-    if (path === '/queue' && method === 'POST') { const id = 100 + jobs.length; jobs.unshift({ id, type: body.type, status: 'queued', items_total: 0, items_processed: 0, triggered_by: 'user', created_at: new Date().toISOString() }); return { job_id: id, message: 'queued' }; }
+    if (path === '/queue' && method === 'GET') { const st = params.get('status'); const lim = Number(params.get('limit') || 50); return { jobs: jobs.filter((j) => !st || j.status === st).slice(0, lim) }; }
+    if (path === '/queue' && method === 'POST') { if (jobs.some((j) => j.type === body.type && ['queued', 'running'].includes(j.status))) throw new ApiError(409, `Job of type '${body.type}' is already queued or running`); const id = 100 + jobs.length; jobs.unshift({ id, type: body.type, status: 'queued', items_total: 0, items_processed: 0, triggered_by: 'user', created_at: new Date().toISOString() }); return { job_id: id, message: 'queued' }; }
     if (path === '/queue/history' && method === 'DELETE') { for (let i = jobs.length - 1; i >= 0; i--) if (!['running', 'queued'].includes(jobs[i].status)) jobs.splice(i, 1); return { message: 'ok' }; }
     if ((m = path.match(/^\/queue\/schedules\/(\w+)$/)) && method === 'PUT') { schedules[m[1]] = !!body.enabled; return { message: 'ok' }; }
     if ((m = path.match(/^\/queue\/(\d+)(\/stop|\/retry)?$/))) { const j = jobs.find((x) => x.id === Number(m[1])); if (j) { if (m[2] === '/stop') j.status = 'stopped'; else if (m[2] === '/retry') j.status = 'queued'; else jobs.splice(jobs.indexOf(j), 1); } return { message: 'ok', job_id: m[1] }; }

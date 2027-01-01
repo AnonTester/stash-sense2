@@ -7,9 +7,8 @@ import { Button, Badge, Card, Section, ProgressBar, Switch, Empty, ErrorState, S
 import { toast, toastError, confirm } from '../ui/overlay.js';
 import { timeAgo, plural } from '../format.js';
 import { typeMeta } from './registry.js';
+import { FULL_SCAN_TYPES } from '../jobs.js';
 
-// Same safety net as the classic backend: a user-triggered run of these types scans everything, not just what changed.
-const FULL_SCAN_TYPES = new Set(['scene_fingerprint_match', 'upstream_scene_changes', 'scene_face_match']);
 const STATUS_TONE = { completed: 'ok', running: 'accent', queued: 'neutral', failed: 'danger', cancelled: 'neutral', stopped: 'warn' };
 const RESOURCE_LABEL = { gpu: 'GPU', cpu: 'CPU', network: 'Network', light: 'Light' };
 

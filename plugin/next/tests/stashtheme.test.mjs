@@ -42,3 +42,9 @@ test('an illegible link colour falls back to the primary colour, and unreadable 
   assert.equal(deriveTokens({ ...stashDark, bg: null }), null);
   assert.equal(deriveTokens({ ...stashDark, text: [0, 0, 0, 0] }), null);
 });
+
+test('text that cannot be read on the background is not a usable Stash look', () => {
+  assert.equal(deriveTokens({ ...stashDark, text: [13, 17, 23, 1], bg: [13, 17, 23, 1] }), null);
+  assert.equal(deriveTokens({ ...stashDark, text: [0, 0, 0, 1], bg: [13, 17, 23, 1] }), null);
+  assert.ok(deriveTokens(stashDark));
+});
