@@ -108,3 +108,85 @@ test('activeTypes merges running and queued', () => {
   assert.deepEqual([...s].sort(), ['a', 'b']);
   assert.equal(activeTypes(undefined, undefined).size, 0);
 });
+
+import { createServerStore, mergeRemote, isOrphaned, migrateLocal, openSyncedHistory, STALE_MS } from '../identifyhistory.js';
+
+function fakeRemote() {
+  const rows = new Map(); const calls = [];
+  return { rows, calls,
+    async get(p) { calls.push(['GET', p]); let m;
+      if (p === '/identify/history') return { entries: [...rows.values()].map((r) => ({ ...r.entry, id: r.id, updatedAt: 5, storedBytes: r.image ? 3 : 0 })) };
+      if ((m = p.match(/^\/identify\/history\/([^/]+)\/image$/))) { const r = rows.get(m[1]); if (!r || !r.image) { const e = new Error('nf'); e.status = 404; throw e; } return { content_type: 'image/jpeg', image_base64: r.image }; }
+      throw new Error('bad ' + p); },
+    async put(p, body) { calls.push(['PUT', p, body]); const id = decodeURIComponent(p.split('/').pop()); rows.set(id, { id, entry: body.entry, image: body.image_base64 || (rows.get(id) || {}).image }); return {}; },
+    async del(p) { calls.push(['DEL', p]); if (p === '/identify/history') rows.clear(); else rows.delete(decodeURIComponent(p.split('/').pop())); return {}; } };
+}
+const blobOf = (text, type = 'image/jpeg') => new Blob([text], { type });
+
+test('server store: save strips server fields, sends the image, and reads it back (cached)', async () => {
+  const r = fakeRemote(); const s = createServerStore(r);
+  await s.save({ id: 'e1', createdAt: 1, status: 'done', updatedAt: 9, storedBytes: 4 }, blobOf('PIC'));
+  const put = r.calls.find((c) => c[0] === 'PUT');
+  assert.equal(put[1], '/identify/history/e1');
+  assert.equal(put[2].entry.updatedAt, undefined); assert.equal(put[2].entry.storedBytes, undefined);
+  assert.equal(put[2].image_base64, Buffer.from('PIC').toString('base64'));
+  const before = r.calls.length;
+  assert.equal(await (await s.image('e1')).text(), 'PIC');
+  assert.equal(r.calls.length, before);                       // served from the cache written by save
+  assert.equal(await s.image('nope'), null);                   // 404 -> null
+  await s.save({ id: 'e1', createdAt: 1, status: 'error' });   // no blob: no image field, stored picture untouched
+  assert.equal(r.calls.filter((c) => c[0] === 'PUT').pop()[2].image_base64, undefined);
+  await s.remove('e1'); assert.equal(r.rows.size, 0);
+  await s.save({ id: 'e2', createdAt: 2 }); await s.clear(); assert.equal(r.rows.size, 0);
+});
+
+test('mergeRemote: adopts server rows, keeps own running and unsaved ones, drops what was deleted elsewhere', () => {
+  const mk = (id, createdAt, extra = {}) => ({ id, createdAt, status: 'done', ...extra });
+  const local = [mk('mine-running', 50, { status: 'running' }), mk('unsaved', 40), mk('gone', 30), mk('kept', 20)];
+  const remote = [mk('kept', 20, { status: 'done', updatedAt: 7 }), mk('mine-running', 50, { status: 'queued' }), mk('new-from-phone', 60)];
+  const out = mergeRemote(local, remote, new Set(['gone', 'kept', 'mine-running']), new Set(['mine-running']));
+  assert.deepEqual(out.map((e) => e.id), ['new-from-phone', 'mine-running', 'unsaved', 'kept']);
+  assert.equal(out.find((e) => e.id === 'mine-running').status, 'running');   // local copy is newer than the server's
+  assert.equal(out.find((e) => e.id === 'kept').updatedAt, 7);
+});
+
+test('isOrphaned: own busy entries and very old busy entries only', () => {
+  const now = 10_000_000;
+  assert.equal(isOrphaned({ status: 'running', device: 'me', updatedAt: now }, 'me', now), true);
+  assert.equal(isOrphaned({ status: 'running', device: 'phone', updatedAt: now - 1000 }, 'me', now), false);
+  assert.equal(isOrphaned({ status: 'running', device: 'phone', updatedAt: now - STALE_MS - 1 }, 'me', now), true);
+  assert.equal(isOrphaned({ status: 'done', device: 'me' }, 'me', now), false);
+});
+
+test('migrateLocal moves entries and pictures, skips ones the server has, empties the local store', async () => {
+  const r = fakeRemote(); const server = createServerStore(r);
+  r.rows.set('dup', { id: 'dup', entry: { createdAt: 1, status: 'done' }, image: 'AAAA' });
+  const local = createMemoryStore();
+  await local.save({ id: 'a1', createdAt: 5, status: 'done', source: { kind: 'upload' } }, blobOf('IMG'));
+  await local.save({ id: 'run', createdAt: 6, status: 'running' });
+  await local.save({ id: 'dup', createdAt: 1, status: 'done' });
+  const moved = await migrateLocal(local, server, 'dev1');
+  assert.equal(moved, 2);
+  assert.equal((await local.list()).length, 0);
+  assert.equal(r.rows.get('a1').entry.device, 'dev1');
+  assert.equal(r.rows.get('a1').image, Buffer.from('IMG').toString('base64'));
+  assert.equal(r.rows.get('run').entry.status, 'error');
+  assert.equal(r.rows.get('dup').entry.status, 'done');           // the server's copy was not overwritten
+});
+
+test('migrateLocal keeps a local entry when the upload fails', async () => {
+  const r = fakeRemote(); const server = createServerStore(r);
+  const failing = { ...r, put: async () => { throw new Error('down'); } };
+  const local = createMemoryStore(); await local.save({ id: 'a1', createdAt: 5, status: 'done' });
+  await migrateLocal(local, createServerStore({ ...failing, get: r.get.bind(r) }), 'd');
+  assert.equal((await local.list()).length, 1);
+  void server;
+});
+
+test('openSyncedHistory picks server, else browser-less memory', async () => {
+  const ok = await openSyncedHistory({ remote: fakeRemote(), idb: null, deviceId: 'd' });
+  assert.equal(ok.mode, 'server');
+  const broken = { get: async () => { const e = new Error('Not Found'); e.status = 404; throw e; }, put: async () => {}, del: async () => {} };
+  assert.equal((await openSyncedHistory({ remote: broken, idb: null, deviceId: 'd' })).mode, 'memory');
+  assert.equal((await openSyncedHistory({ idb: null, deviceId: 'd' })).mode, 'memory');
+});

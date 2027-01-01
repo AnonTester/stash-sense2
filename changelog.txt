@@ -1,5 +1,14 @@
 ## 2027-01-01
 
+### 0.51.0 (sidecar)
+- Feature: the dashboard's photo Identify history (picture, source, result) is stored on the sidecar
+  (`identify_history.db`, new `/identify/history` endpoints), so it is the same on every device.
+
+### 0.45.0 (plugin)
+- Feature (new layout): Identify history is shared across devices when the sidecar is 0.51.0 or newer; other devices'
+  changes show up within about 15 seconds. Photos already in this browser's history are moved to the server once.
+  With an older sidecar the history stays in the browser, as before (no new sidecar requirement).
+
 ### 0.44.0 (plugin)
 - Feature (new layout): Home has a "Run analysis" section with one-tap buttons that queue a whole group of jobs: Upstream
   metadata, Duplicate checks, Fingerprints and identify, Database and index, plus "Update all". Jobs already queued or

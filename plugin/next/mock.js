@@ -122,6 +122,21 @@ export function createMock() {
         return { success: false, ambiguous: [{ recommendation_id: 1001, name: NAMES[1], candidates: [{ id: '5', name: NAMES[1], alias_list: ['Sam O'] }, { id: '6', name: NAMES[1] + ' B', alias_list: [] }] }] };
       return { success: true, auto_dismissed_rec_ids: [] };
     }
+    if (path.startsWith('/identify/history')) {
+      if (typeof window !== 'undefined' && window.__mockNoServerHistory) throw new ApiError(404, 'Not Found');
+      const KEY = '__ss2MockIdentifyHistory';
+      const load = () => { try { return JSON.parse(sessionStorage.getItem(KEY) || '{}'); } catch { return {}; } };
+      const save = (v) => sessionStorage.setItem(KEY, JSON.stringify(v));
+      const db = load(); const hm = path.match(/^\/identify\/history\/([\w-]+)(\/image)?$/);
+      if (path === '/identify/history' && method === 'GET') {
+        const entries = Object.values(db).map((r) => ({ ...r.entry, id: r.id, updatedAt: r.updatedAt, storedBytes: r.image ? Math.round(r.image.length * 0.75) : 0 })).sort((a, b) => b.createdAt - a.createdAt);
+        return { entries, count: entries.length, total_bytes: entries.reduce((n, e) => n + e.storedBytes, 0), max_entries: 1000 };
+      }
+      if (path === '/identify/history' && method === 'DELETE') { const n = Object.keys(db).length; save({}); return { deleted: n }; }
+      if (hm && hm[2] && method === 'GET') { if (!db[hm[1]] || !db[hm[1]].image) throw new ApiError(404, 'No stored image for this entry'); return { content_type: db[hm[1]].type, image_base64: db[hm[1]].image }; }
+      if (hm && method === 'PUT') { const prev = db[hm[1]] || {}; db[hm[1]] = { id: hm[1], entry: body.entry, image: body.image_base64 || prev.image, type: body.image_type || prev.type || 'image/jpeg', updatedAt: Date.now() }; save(db); return { id: hm[1], updated_at: db[hm[1]].updatedAt }; }
+      if (hm && method === 'DELETE') { const had = !!db[hm[1]]; delete db[hm[1]]; save(db); return { deleted: had }; }
+    }
     if (path === '/identify' && method === 'POST') {
       if (body.image_url && /fail/.test(body.image_url)) throw new ApiError(400, 'Failed to fetch image: 403 Forbidden');
       const box = (x, y, w, h) => ({ x, y, width: w, height: h, confidence: 0.99 });

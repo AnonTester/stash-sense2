@@ -1,8 +1,9 @@
 // Identify history: every photo that was identified, where it came from, and what the result was.
 //
-// It is kept in this browser (IndexedDB) because the sidecar has nowhere to store it. Entries hold only small
-// metadata, a thumbnail and the result; the picture itself is kept separately so listing stays cheap. When the
-// browser refuses IndexedDB (some private windows), an in-memory store is used and the page says so.
+// Preferred home is the sidecar (identify_history.db), so the history is the same on every device. Older sidecars
+// have no such endpoint; then it is kept in this browser (IndexedDB), and when the browser refuses that too
+// (some private windows) in memory. Entries hold small metadata, a thumbnail and the result; the picture is kept
+// separately so listing stays cheap. Anything found in this browser's own store is moved to the server once.
 
 const DB_NAME = 'ss2-identify';
 const DB_VERSION = 1;
@@ -150,6 +151,105 @@ export function createIdbStore(idb) {
       await done(tx);
     },
   };
+}
+
+// ---------- server store ----------
+// `remote` is { get(path), put(path, body), del(path) }, each returning parsed JSON (api.js).
+
+const SERVER_ONLY = ['storedBytes', 'updatedAt'];
+
+export function b64ToBlob(b64, type = 'image/jpeg') {
+  const bin = atob(b64); const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new Blob([bytes], { type });
+}
+
+async function blobToB64(blob) {
+  const buf = new Uint8Array(await blob.arrayBuffer());
+  let bin = ''; for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+
+export function createServerStore(remote) {
+  const blobs = new Map(); // pictures already fetched, so re-selecting an entry costs nothing
+  return {
+    persistent: true, remote: true,
+    async list() { const r = await remote.get('/identify/history'); return r.entries || []; },
+    async image(id) {
+      if (blobs.has(id)) return blobs.get(id);
+      try {
+        const r = await remote.get(`/identify/history/${encodeURIComponent(id)}/image`);
+        const blob = b64ToBlob(r.image_base64, r.content_type);
+        blobs.set(id, blob); return blob;
+      } catch (e) { if (e && e.status === 404) return null; throw e; }
+    },
+    async save(entry, blob) {
+      const clean = { ...entry }; for (const k of SERVER_ONLY) delete clean[k];
+      const body = { entry: clean };
+      if (blob) { body.image_base64 = await blobToB64(blob); body.image_type = blob.type || 'image/jpeg'; blobs.set(entry.id, blob); }
+      await remote.put(`/identify/history/${encodeURIComponent(entry.id)}`, body);
+    },
+    async remove(id) { blobs.delete(id); await remote.del(`/identify/history/${encodeURIComponent(id)}`); },
+    async clear() { blobs.clear(); await remote.del('/identify/history'); },
+  };
+}
+
+// Newest-first list combining what the server has with what this page is doing.
+//  - `active`: ids this page is processing right now (its own copy is newer than the server's)
+//  - `synced`: ids known to exist on the server; one of these that the server no longer lists was deleted elsewhere
+// Entries this page has not managed to save yet are kept.
+export function mergeRemote(local, remote, synced, active) {
+  const byId = new Map(remote.map((e) => [e.id, e]));
+  const out = [];
+  for (const e of local) {
+    if (active.has(e.id)) { out.push(e); byId.delete(e.id); }
+    else if (!byId.has(e.id) && !synced.has(e.id)) out.push(e);
+  }
+  for (const e of byId.values()) out.push(e);
+  return out.sort((a, b) => b.createdAt - a.createdAt);
+}
+
+const BUSY = new Set(['queued', 'running']);
+export const STALE_MS = 15 * 60 * 1000;
+
+// Which busy entries can no longer finish: this device's own (its page was closed) or anyone's after STALE_MS.
+export function isOrphaned(entry, deviceId, now = Date.now()) {
+  if (!BUSY.has(entry.status)) return false;
+  if (entry.device && entry.device === deviceId) return true;
+  return now - (entry.updatedAt || entry.createdAt || 0) > STALE_MS;
+}
+
+// Move everything in a browser-local store to the server, removing each local copy once it is saved there.
+export async function migrateLocal(local, server, deviceId) {
+  const have = new Set((await server.list()).map((e) => e.id));
+  let moved = 0;
+  for (const e of await local.list()) {
+    try {
+      if (!have.has(e.id)) {
+        const entry = BUSY.has(e.status) ? { ...e, status: 'error', error: 'Interrupted: the page was closed before this finished.' } : e;
+        await server.save({ device: deviceId, ...entry }, (await local.image(e.id)) || undefined);
+        moved++;
+      }
+      await local.remove(e.id);
+    } catch { /* leave it in the browser store; tried again next time */ }
+  }
+  return moved;
+}
+
+// Server history when the sidecar supports it, else this browser's, else memory.
+// Returns { store, mode: 'server' | 'browser' | 'memory', moved }.
+export async function openSyncedHistory({ remote, idb = typeof indexedDB !== 'undefined' ? indexedDB : null, deviceId } = {}) {
+  let local = null;
+  if (idb) { try { local = createIdbStore(idb); await local.ready; await local.list(); } catch { local = null; } }
+  if (remote) {
+    const server = createServerStore(remote);
+    try {
+      await server.list();
+      const moved = local ? await migrateLocal(local, server, deviceId) : 0;
+      return { store: server, mode: 'server', moved };
+    } catch { /* no server history (older sidecar, sidecar down): use what the browser has */ }
+  }
+  return local ? { store: local, mode: 'browser', moved: 0 } : { store: createMemoryStore(), mode: 'memory', moved: 0 };
 }
 
 // The persistent store when the browser allows it, otherwise memory.

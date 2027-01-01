@@ -43,6 +43,7 @@ from stashbox_connection_manager import init_connection_manager, get_connection_
 from queue_router import router as queue_router
 from model_manager import init_model_manager
 from model_router import router as model_router, init_model_router
+from identify_history import router as identify_history_router, init_identify_history
 from resource_manager import ResourceManager, init_resource_manager, get_resource_manager
 
 logger = logging.getLogger(__name__)
@@ -344,6 +345,7 @@ async def lifespan(app: FastAPI):
     from recommendations_router import get_rec_db
     settings_mgr = init_settings(get_rec_db(), hw_profile.tier)
     init_settings_router()
+    init_identify_history(data_dir)
 
     # One-time background backfill of video-frame jump-to-frame timestamps
     # for scenes cached before this was tracked -- see
@@ -471,7 +473,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="Stash Sense API",
     description="Face recognition and recommendations engine for Stash",
-    version="0.50.5",
+    version="0.51.0",
     lifespan=lifespan,
 )
 
@@ -509,6 +511,7 @@ class _AccessLogMiddleware(BaseHTTPMiddleware):
 app.add_middleware(_AccessLogMiddleware)
 
 # Include routers
+app.include_router(identify_history_router)
 app.include_router(identification_router)
 app.include_router(stashbox_router)
 app.include_router(database_health_router)

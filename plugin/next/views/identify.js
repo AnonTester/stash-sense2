@@ -7,17 +7,20 @@ import { api } from '../api.js';
 import { Icon } from '../ui/icons.js';
 import { Button, IconButton, Card, Badge, Thumb, Empty, Skeleton } from '../ui/kit.js';
 import { toast, toastError, confirm } from '../ui/overlay.js';
-import { thumbnailUrl } from '../util.js';
+import { thumbnailUrl, safeGet, safeSet } from '../util.js';
 import { timeAgo } from '../format.js';
 import { ExtLink } from './review/common.js';
 import { candidateLinks } from './review/facematch.js';
 import { prepareImage, blobToBase64, fetchImageBlob } from '../imageprep.js';
 import {
-  openHistory, newId, parseImageUrl, sourceTitle, sourceLabel, summarize, faceCropStyle, faceBoxStyle, formatBytes,
+  openSyncedHistory, mergeRemote, isOrphaned, newId, parseImageUrl, sourceTitle, sourceLabel, summarize, faceCropStyle, faceBoxStyle, formatBytes,
 } from '../identifyhistory.js';
 
 const WIDE = () => typeof window !== 'undefined' && window.innerWidth >= 1000;
 const isBusy = (e) => e.status === 'running' || e.status === 'queued';
+const POLL_MS = 15000;
+const remote = { get: (p) => api('GET', p), put: (p, b) => api('PUT', p, b), del: (p) => api('DELETE', p) };
+function deviceId() { let id = safeGet('ss2.identify.device'); if (!id) { id = newId(); safeSet('ss2.identify.device', id); } return id; }
 
 function Match({ m }) {
   const links = candidateLinks(m);
@@ -75,10 +78,14 @@ function HistoryItem({ e, active, onPick, onDelete }) {
 
 export function Identify() {
   const { env } = useAppContext();
+  const me = useMemo(deviceId, []);
   const storeP = useRef(null);
-  if (!storeP.current) storeP.current = openHistory();
+  if (!storeP.current) storeP.current = openSyncedHistory({ remote, deviceId: me });
+  const getStore = () => storeP.current.then((o) => o.store);
+  const synced = useRef(new Set());
+  const active = useRef(new Set());
   const [loaded, setLoaded] = useState(false);
-  const [persistent, setPersistent] = useState(true);
+  const [mode, setMode] = useState('server');
   const [entries, setEntries] = useState([]);
   const [selectedId, setSelectedId] = useState(null);
   const [imageUrl, setImageUrl] = useState(null);
@@ -91,7 +98,7 @@ export function Identify() {
 
   const selected = entries.find((e) => e.id === selectedId) || null;
 
-  const persist = (entry, blob) => storeP.current.then((s) => s.save(entry, blob)).catch((e) => toastError(e, 'Could not save to history: '));
+  const persist = (entry, blob) => getStore().then((s) => s.save(entry, blob)).then(() => { synced.current.add(entry.id); }).catch((e) => toastError(e, 'Could not save to history: '));
   const upsert = (entry, blob) => {
     if (live.current) setEntries((list) => (list.some((x) => x.id === entry.id) ? list.map((x) => (x.id === entry.id ? entry : x)) : [entry, ...list]));
     return persist(entry, blob);
@@ -99,30 +106,53 @@ export function Identify() {
 
   useEffect(() => {
     live.current = true;
-    storeP.current.then(async (store) => {
+    storeP.current.then(async ({ store, mode: m, moved }) => {
       if (!live.current) return;
-      setPersistent(store.persistent);
+      setMode(m);
       let list = await store.list();
-      // A run that was still going when the page closed can never finish.
+      // A run that can no longer finish (its page was closed) is marked as such.
       list = await Promise.all(list.map(async (e) => {
-        if (!isBusy(e)) return e;
+        if (!isOrphaned(e, me)) return e;
         const fixed = { ...e, status: 'error', error: 'Interrupted: the page was closed before this finished.' };
-        await store.save(fixed); return fixed;
+        await store.save(fixed).catch(() => {}); return fixed;
       }));
       if (!live.current) return;
-      setEntries((cur) => [...cur, ...list.filter((e) => !cur.some((c) => c.id === e.id))]);
+      if (m === 'server') for (const e of list) synced.current.add(e.id);
+      setEntries((cur) => [...cur, ...list.filter((e) => !cur.some((c) => c.id === e.id))].sort((a, b) => b.createdAt - a.createdAt));
       setLoaded(true);
+      if (moved) toast(`${moved} photo${moved === 1 ? '' : 's'} from this browser moved to the server history`);
       if (WIDE() && list.length) setSelectedId((id) => id || list[0].id);
     });
     return () => { live.current = false; };
   }, []);
+
+  // Keep other devices' changes flowing in: poll while the page is visible, and refresh when it comes back.
+  useEffect(() => {
+    if (mode !== 'server') return undefined;
+    let busy = false;
+    const sync = async () => {
+      if (busy || document.hidden) return;
+      busy = true;
+      try {
+        const rows = await (await getStore()).list();
+        if (!live.current) return;
+        const ids = new Set(rows.map((e) => e.id));
+        setEntries((cur) => mergeRemote(cur, rows, synced.current, active.current));
+        for (const id of ids) synced.current.add(id);
+        for (const id of [...synced.current]) if (!ids.has(id) && !active.current.has(id)) synced.current.delete(id);
+      } catch { /* the next tick tries again */ } finally { busy = false; }
+    };
+    const timer = setInterval(sync, POLL_MS);
+    document.addEventListener('visibilitychange', sync);
+    return () => { clearInterval(timer); document.removeEventListener('visibilitychange', sync); };
+  }, [mode]);
 
   // Load the stored picture of the selected entry.
   useEffect(() => {
     let url = null; let cancelled = false;
     setImageUrl(null);
     if (selectedId) {
-      storeP.current.then((s) => s.image(selectedId)).then((blob) => { if (blob && !cancelled) { url = URL.createObjectURL(blob); setImageUrl(url); } });
+      getStore().then((s) => s.image(selectedId)).then((blob) => { if (blob && !cancelled) { url = URL.createObjectURL(blob); setImageUrl(url); } });
     }
     return () => { cancelled = true; if (url) URL.revokeObjectURL(url); };
   }, [selectedId, selected && selected.bytes]);
@@ -135,6 +165,7 @@ export function Identify() {
   };
 
   const runJob = async (job) => {
+    active.current.add(job.entry.id);
     let entry = { ...job.entry, status: 'running' };
     await upsert(entry);
     try {
@@ -158,10 +189,12 @@ export function Identify() {
       entry = { ...entry, status: 'error', error: (error && error.message) || String(error) };
     }
     await upsert(entry);
+    active.current.delete(entry.id);
   };
 
   const enqueue = (job) => {
-    const entry = { id: newId(), createdAt: Date.now(), status: 'queued', source: job.source, width: 0, height: 0, bytes: 0, thumb: null, result: null, error: null };
+    const entry = { id: newId(), device: me, createdAt: Date.now(), status: 'queued', source: job.source, width: 0, height: 0, bytes: 0, thumb: null, result: null, error: null };
+    active.current.add(entry.id);
     upsert(entry);
     setSelectedId(entry.id);
     if (!WIDE()) setTimeout(() => { const el = document.querySelector('.ss2-identify-result'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 80);
@@ -182,9 +215,10 @@ export function Identify() {
   };
 
   const runAgain = async (entry) => {
-    const store = await storeP.current;
+    const store = await getStore();
     const blob = await store.image(entry.id);
-    const fresh = { ...entry, status: 'queued', error: null, result: null };
+    const fresh = { ...entry, device: me, status: 'queued', error: null, result: null };
+    active.current.add(fresh.id);
     upsert(fresh);
     chain.current = chain.current.then(() => runJob(blob
       ? { entry: fresh, blob, prepared: true, source: entry.source }
@@ -193,9 +227,10 @@ export function Identify() {
 
   // ---- deleting ----
   const removeEntry = async (entry) => {
-    const store = await storeP.current;
+    const store = await getStore();
     const blob = await store.image(entry.id).catch(() => null);
-    await store.remove(entry.id);
+    try { await store.remove(entry.id); } catch (e) { toastError(e, 'Could not delete: '); return; }
+    synced.current.delete(entry.id);
     setEntries((l) => l.filter((x) => x.id !== entry.id));
     if (selectedId === entry.id) setSelectedId(null);
     toast({ message: 'Removed from history', timeout: 9000, action: { label: 'Undo', onClick: () => { setEntries((l) => [entry, ...l.filter((x) => x.id !== entry.id)].sort((a, b) => b.createdAt - a.createdAt)); persist(entry, blob || undefined); } } });
@@ -203,7 +238,8 @@ export function Identify() {
   const clearAll = async () => {
     const ok = await confirm({ title: 'Delete all identify history?', body: `This removes ${entries.length} stored photo${entries.length === 1 ? '' : 's'} and their results from this browser. It cannot be undone.`, confirmLabel: 'Delete all', danger: true });
     if (!ok) return;
-    const store = await storeP.current; await store.clear();
+    try { await (await getStore()).clear(); } catch (e) { toastError(e, 'Could not delete: '); return; }
+    synced.current.clear();
     setEntries([]); setSelectedId(null); toast('History deleted');
   };
 
@@ -228,7 +264,7 @@ export function Identify() {
     if (uri) addUrl(uri);
   };
 
-  const totalBytes = entries.reduce((n, e) => n + (e.bytes || 0), 0);
+  const totalBytes = entries.reduce((n, e) => n + (e.storedBytes || e.bytes || 0), 0);
   const pick = (e) => { setSelectedId(e.id); if (!WIDE()) setTimeout(() => { const el = document.querySelector('.ss2-identify-result'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 60); };
 
   return html`<div class="ss2-page"><div class="ss2-page-head"><div><h1>Identify</h1>
@@ -258,12 +294,13 @@ export function Identify() {
       <div class="ss2-identify-history">
         <div class="ss2-section-head"><div><h2>History</h2><p class="ss2-muted ss2-small">${entries.length ? `${entries.length} stored · ${formatBytes(totalBytes)}` : 'Every photo you identify is kept here.'}</p></div>
           ${entries.length ? html`<${Button} size="sm" variant="ghost" icon="trash" onClick=${clearAll}>Delete all<//>` : null}</div>
-        ${!persistent ? html`<div class="ss2-note ss2-note-warn" style="margin-bottom:10px">This browser window does not allow storage (private mode?), so history is lost when the page is closed.</div>` : null}
+        ${mode === 'memory' ? html`<div class="ss2-note ss2-note-warn" style="margin-bottom:10px">This browser window does not allow storage (private mode?), so history is lost when the page is closed.</div>` : null}
+        ${mode === 'browser' ? html`<div class="ss2-note ss2-note-warn" style="margin-bottom:10px">The sidecar is too old to keep history (or cannot be reached), so it is stored in this browser only. Update the sidecar to share it across devices.</div>` : null}
         <div class="ss2-rec-list">
           ${!loaded && !entries.length ? html`<${Skeleton} h=${64} r="12px" /><${Skeleton} h=${64} r="12px" />`
             : entries.map((e) => html`<${HistoryItem} key=${e.id} e=${e} active=${e.id === selectedId} onPick=${pick} onDelete=${removeEntry} />`)}
         </div>
-        ${loaded && entries.length ? html`<p class="ss2-faint-text" style="margin-top:10px">Stored in this browser only, not on other devices. Photos are saved at reduced size.</p>` : null}
+        ${loaded && entries.length ? html`<p class="ss2-faint-text" style="margin-top:10px">${mode === 'server' ? 'Stored on the server and shared by every device. Photos are saved at reduced size.' : 'Photos are saved at reduced size.'}</p>` : null}
       </div>
     </div></div>`;
 }
