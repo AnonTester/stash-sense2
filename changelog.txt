@@ -1,5 +1,9 @@
 ## 2027-01-01
 
+### 0.42.6 (plugin)
+- Fix (new layout): if a module fails to load (for example a remote proxy session that expired), the page now reloads
+  itself once before showing the error panel.
+
 ### 0.42.5 (plugin)
 - Fix (new layout): ticking or unticking a checkbox could scroll the page to the bottom.
 - Change (new layout): face-match candidates are more compact, with Dismiss beside each one. The Apply/Accept bar now

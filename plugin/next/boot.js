@@ -116,6 +116,12 @@
     } catch (err) {
       console.error('[Stash Sense 2] Next UI failed to load:', err);
       mounted = null;
+      // A browser never retries a module that failed once in this page, so one automatic reload is the only real retry
+      // (it also renews an expired session of a reverse proxy, which answers module requests with a redirect).
+      try {
+        const last = Number(sessionStorage.getItem('ss2.autoretry') || 0);
+        if (Date.now() - last > 60000) { sessionStorage.setItem('ss2.autoretry', String(Date.now())); location.reload(); return; }
+      } catch (e) { /* storage unavailable: show the panel */ }
       showLoadError(err);
     }
   }
