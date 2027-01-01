@@ -1,5 +1,9 @@
 ## 2027-01-01
 
+### 0.42.7 (plugin)
+- Fix (new layout): the Stash-Box Tagger view lived in a file whose name ad/tracker blockers match ("fingerprint"),
+  so the new layout failed to load in browsers with a content blocker. The file is renamed.
+
 ### 0.42.6 (plugin)
 - Fix (new layout): if a module fails to load (for example a remote proxy session that expired), the page now reloads
   itself once before showing the error panel.

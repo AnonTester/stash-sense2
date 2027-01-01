@@ -9,7 +9,7 @@ import { FooterContext, Button, IconButton, Chip, Segmented, Badge, Card, Thumb,
 import { toast, toastError, confirm, openModal } from '../ui/overlay.js';
 import { WORKFLOWS, ALL_TYPES, typeMeta, summarize } from './registry.js';
 import { GenericDetail } from './review/generic.js';
-import './review/fingerprint.js';
+import './review/stashboxmatch.js';
 import './review/facematch.js';
 import './review/dupperformer.js';
 import './review/duplicatescenes.js';
