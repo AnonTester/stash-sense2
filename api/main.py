@@ -471,7 +471,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="Stash Sense API",
     description="Face recognition and recommendations engine for Stash",
-    version="0.50.4",
+    version="0.50.5",
     lifespan=lifespan,
 )
 

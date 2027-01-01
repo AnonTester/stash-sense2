@@ -979,7 +979,10 @@ class RecommendationsDB:
     @contextmanager
     def _connection(self) -> Iterator[sqlite3.Connection]:
         """Get a database connection with row factory."""
-        conn = sqlite3.connect(self.db_path)
+        # 30s, not sqlite3's 5s default: startup tasks (scene file check, link repair)
+        # hold write locks for several seconds, and a job submitted meanwhile used to
+        # fail with "database is locked" (HTTP 500).
+        conn = sqlite3.connect(self.db_path, timeout=30)
         conn.row_factory = sqlite3.Row
         conn.execute("PRAGMA foreign_keys = ON")
         try:
