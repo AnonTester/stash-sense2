@@ -1,5 +1,8 @@
 ## 2027-01-01
 
+### 0.48.1 (plugin)
+- Fix (new layout): the Stash-box tagger list has its "Accept all high-confidence" button again, with the number of matches it will accept.
+
 ### 0.48.0 (plugin)
 - Feature (new layout): on Library, the scene fingerprint figures are now buttons. Scenes analysed starts analysis of the unanalysed
   scenes, Need refresh refreshes the outdated ones, and Errors opens Activity filtered to the fingerprint jobs.

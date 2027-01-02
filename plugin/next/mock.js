@@ -106,6 +106,8 @@ export function createMock() {
     if (path === '/recommendations/settings') return { settings: { normalize_enum_display: true } };
     if (path.startsWith('/recommendations/actions/')) {
       const act = path.slice('/recommendations/actions/'.length);
+      if (act === 'fingerprint-match-stats') { const p = recs.filter((r) => r.type === 'scene_fingerprint_match' && r.status === 'pending'); return { total: p.length, high_confidence: p.filter((r) => r.details.high_confidence).length, non_high_confidence: p.filter((r) => !r.details.high_confidence).length }; }
+      if (act === 'accept-all-fingerprint-matches') { const p = recs.filter((r) => r.type === 'scene_fingerprint_match' && r.status === 'pending' && r.details.high_confidence); p.forEach((r) => { r.status = 'resolved'; }); return { success: true, accepted_count: p.length }; }
       if (act === 'find-linked-entity') return { result: body.stashbox_id === 'tg-1' ? { id: '9', name: 'Known Tag' } : null };
       if (act === 'search-entities') return { results: [{ id: '71', name: body.query + ' (local)', disambiguation: '', linked: false, aliases: [], stash_ids: [] }, { id: '72', name: 'Other ' + body.entity_type, linked: true, aliases: [], stash_ids: [] }] };
       if (act === 'link-entity') return { success: true };

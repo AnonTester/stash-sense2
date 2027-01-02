@@ -2,7 +2,7 @@
 // Desktop (>= 1100px): both side by side. Phone/tablet: one pane at a time, driven by the URL (?rec=).
 import { html, useState, useEffect, useMemo, useRef, useCallback } from '../vendor/index.js';
 import { useAppContext } from '../app.js';
-import { api, get, qs, invalidate } from '../api.js';
+import { api, get, post, qs, invalidate } from '../api.js';
 import { useApi, useMedia, useAction, useKey } from '../ui/hooks.js';
 import { Icon } from '../ui/icons.js';
 import { FooterContext, Button, IconButton, Chip, Segmented, Badge, Card, Thumb, ListSkeleton, Empty, ErrorState, Checkbox, Menu, Skeleton } from '../ui/kit.js';
@@ -247,6 +247,26 @@ export function Review() {
       ? `Accepted ${accepted}, ${failed.length} failed (${failed[0]})` : `Accepted ${plural(accepted, 'item')}.${extra}${pending ? ` ${pending} left pending.` : ''}` });
   });
 
+  // Tagger matches: "Accept all high-confidence" (same endpoint and rule as the classic button). The count comes from the sidecar.
+  const isTagger = type === 'scene_fingerprint_match' && status === 'pending';
+  const [hiConf, setHiConf] = useState(null);
+  useEffect(() => {
+    if (!isTagger) { setHiConf(null); return undefined; }
+    let live = true;
+    post('/recommendations/actions/fingerprint-match-stats', {}).then((r) => live && setHiConf(r && Number.isFinite(r.high_confidence) ? r.high_confidence : null)).catch(() => live && setHiConf(null));
+    return () => { live = false; };
+  }, [isTagger, list.total]);
+  const [acceptHigh, acceptingHigh] = useAction(async () => {
+    const ok = await confirm({ title: `Accept all high-confidence matches${hiConf ? ` (${hiConf})` : ''}?`,
+      body: 'Every pending match marked high confidence is linked to its Stash-box scene and its metadata applied. Matches marked "Review recommended" are left for you.', confirmLabel: 'Accept all', danger: false });
+    if (!ok) return;
+    try {
+      const r = await post('/recommendations/actions/accept-all-fingerprint-matches', {});
+      invalidate('/recommendations'); list.reload(); counts.reload();
+      toast({ tone: 'ok', message: `Accepted ${plural((r && r.accepted_count) || 0, 'match', 'matches')}` });
+    } catch (e) { toastError(e, 'Could not accept: '); }
+  });
+
   const openTypePicker = () => openModal({ title: 'Choose a type', size: 'sm', render: (close) => html`<div class="ss2-picker">
       <button type="button" class=${`ss2-picker-item ${!type ? 'is-active' : ''}`} onClick=${() => { close(); navigate({ type: null, rec: null }); }}>
         <${Icon} name="inbox" size=${20} /><span class="ss2-grow">All types</span><${Badge}>${statusCount(status)}<//></button>
@@ -265,6 +285,7 @@ export function Review() {
         <div class="ss2-page-head" style="margin-bottom:10px"><div><h1>Review</h1></div>
           <div class="ss2-row">
             ${type && isUpstreamType(type) && status === 'pending' && !selecting ? html`<${Button} size="sm" variant="secondary" icon="check" onClick=${async () => { if (await openBulkAccept(type, typeMeta(type).label)) { list.reload(); counts.reload(); } }}>Bulk accept<//>` : null}
+            ${isTagger && hiConf > 0 && !selecting ? html`<${Button} size="sm" variant="secondary" icon="check" busy=${acceptingHigh} onClick=${acceptHigh}>Accept all high-confidence (${hiConf})<//>` : null}
             ${canBulkDismiss ? html`<${Button} size="sm" variant=${selecting ? 'primary' : 'secondary'} icon="check" onClick=${() => { setSelecting(!selecting); setSelected(new Set()); }}>${selecting ? 'Done' : 'Select'}<//>` : null}
           </div></div>
         <button type="button" class="ss2-typepick" aria-haspopup="dialog" onClick=${openTypePicker}>

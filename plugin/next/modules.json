@@ -6,7 +6,7 @@
  "identifyhistory.js": "f7b1262e8c",
  "imageprep.js": "a9455ba052",
  "jobs.js": "457055cc56",
- "mock.js": "5179802656",
+ "mock.js": "c73d010783",
  "prefs.js": "fcdb78f1c2",
  "router.js": "0ca3ffe6c7",
  "scrub.js": "fd5d075888",
@@ -40,6 +40,6 @@
  "views/review/upstreamlogic.js": "09960dc906",
  "views/review/upstreamscene.js": "daf3599503",
  "views/review/upstreamui.js": "d00feb8bfb",
- "views/review.js": "f7970e02c6",
+ "views/review.js": "91e7f2bf35",
  "views/settings.js": "8905ff3930"
 }
