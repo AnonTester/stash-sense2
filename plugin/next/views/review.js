@@ -16,8 +16,8 @@ import './review/duplicatescenes.js';
 import './review/duplicatefiles.js';
 import './review/upstream.js';
 import './review/upstreamscene.js';
-import { openBulkAccept } from './review/upstreambulk.js';
-import { dismissRec, undismissRec, SIMPLE_DISMISS_TYPES, getRec, isUpstreamType } from './review/actions.js';
+import { openBulkAccept, runBulk } from './review/upstreambulk.js';
+import { dismissRec, undismissRec, SIMPLE_DISMISS_TYPES, BULK_ACCEPT_TYPES, acceptFingerprintMatch, getRec, isUpstreamType } from './review/actions.js';
 import { displayImage } from '../util.js';
 import { debounce, plural } from '../format.js';
 
@@ -215,6 +215,38 @@ export function Review() {
       action: done.length ? { label: 'Undo', onClick: async () => { await Promise.allSettled(recs.filter((r) => done.includes(r.id)).map(undismissRec)); list.reload(); counts.reload(); } } : null });
   });
 
+  const canBulkAccept = type && BULK_ACCEPT_TYPES.has(type) && status === 'pending';
+  const [bulkAccept, accepting] = useAction(async () => {
+    const recs = list.items.filter((r) => selected.has(r.id));
+    if (!recs.length) return;
+    const upstream = isUpstreamType(type);
+    const weak = upstream ? 0 : recs.filter((r) => !(r.details && r.details.high_confidence)).length;
+    const ok = await confirm({
+      title: `Accept ${plural(recs.length, 'item')}?`,
+      body: upstream ? 'Each is applied with the default choices: upstream values win (unless empty) and alias and URL lists are merged. Review them one by one instead if you want to choose per field.'
+        : `Each local scene is linked to its Stash-box match and the match's metadata is applied.${weak ? ` ${weak} of them ${weak === 1 ? 'is' : 'are'} not marked high confidence.` : ''}`,
+      confirmLabel: 'Accept', danger: false });
+    if (!ok) return;
+    let accepted = 0; const failed = []; let pending = 0; let extra = '';
+    if (upstream) {
+      const res = await runBulk(type, recs, { onProgress: () => {}, cancelled: () => false });
+      accepted = res.accepted + res.inSync + res.cleaned; failed.push(...res.failed); pending = res.pending;
+      if (res.created) extra = ` ${plural(res.created, 'performer')} created.`;
+    } else {
+      const covered = new Set(); // accepting one match can dismiss other suggestions for the same scene
+      for (const r of recs) {
+        if (covered.has(r.id)) continue;
+        try { const out = await acceptFingerprintMatch(r); accepted += 1; ((out && out.auto_dismissed_rec_ids) || []).forEach((id) => covered.add(id)); }
+        catch (e) { failed.push(`${summarize(r).title}: ${e.message}`); }
+      }
+      const skipped = recs.filter((r) => covered.has(r.id)).length;
+      if (skipped) extra = ` ${plural(skipped, 'duplicate suggestion')} for the same scenes skipped.`;
+    }
+    invalidate('/recommendations'); setSelected(new Set()); setSelecting(false); list.reload(); counts.reload();
+    toast({ tone: failed.length ? 'error' : 'ok', message: failed.length
+      ? `Accepted ${accepted}, ${failed.length} failed (${failed[0]})` : `Accepted ${plural(accepted, 'item')}.${extra}${pending ? ` ${pending} left pending.` : ''}` });
+  });
+
   const openTypePicker = () => openModal({ title: 'Choose a type', size: 'sm', render: (close) => html`<div class="ss2-picker">
       <button type="button" class=${`ss2-picker-item ${!type ? 'is-active' : ''}`} onClick=${() => { close(); navigate({ type: null, rec: null }); }}>
         <${Icon} name="inbox" size=${20} /><span class="ss2-grow">All types</span><${Badge}>${statusCount(status)}<//></button>
@@ -270,7 +302,8 @@ export function Review() {
         <${Checkbox} checked=${selected.size > 0 && selected.size === visible.length} indeterminate=${selected.size > 0 && selected.size < visible.length}
           onChange=${(on) => setSelected(on ? new Set(visible.map((r) => r.id)) : new Set())}>${selected.size ? `${selected.size} selected` : 'Select all'}<//>
         <span class="ss2-grow"></span>
-        <${Button} variant="danger" icon="x" busy=${bulking} disabled=${!selected.size} onClick=${bulkDismiss}>Dismiss<//>
+        <${Button} variant="danger" icon="x" busy=${bulking} disabled=${!selected.size || accepting} onClick=${bulkDismiss}>Dismiss<//>
+        ${canBulkAccept ? html`<${Button} variant="primary" icon="check" busy=${accepting} disabled=${!selected.size || bulking} onClick=${bulkAccept}>Accept<//>` : null}
       </div>` : null}
     </section>` : null}
 

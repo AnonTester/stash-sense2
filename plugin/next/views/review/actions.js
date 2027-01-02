@@ -10,6 +10,17 @@ export const SIMPLE_DISMISS_TYPES = new Set([
   'upstream_performer_changes', 'upstream_scene_changes', 'upstream_tag_changes', 'upstream_studio_changes',
 ]);
 
+// Types where "accept" has one unambiguous default, so it can be applied to a whole selection. Merging performers and
+// deleting duplicate scenes/files need a per-item choice of what to keep, so they stay one-at-a-time.
+export const BULK_ACCEPT_TYPES = new Set([
+  'scene_fingerprint_match',
+  'upstream_performer_changes', 'upstream_scene_changes', 'upstream_tag_changes', 'upstream_studio_changes',
+]);
+
+export const acceptFingerprintMatch = (rec) => post('/recommendations/actions/accept-fingerprint-match', {
+  recommendation_id: rec.id, scene_id: rec.details.local_scene_id, endpoint: rec.details.endpoint, stash_id: rec.details.stashbox_scene_id,
+});
+
 export function dismissRec(rec, { permanent = false } = {}) {
   if (isUpstreamType(rec.type)) return post(`/recommendations/${rec.id}/dismiss-upstream`, { permanent });
   return post(`/recommendations/${rec.id}/dismiss`, {});

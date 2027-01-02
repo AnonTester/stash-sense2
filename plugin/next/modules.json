@@ -27,7 +27,7 @@
  "views/identify.js": "abf70d2ec4",
  "views/library.js": "868f29cba3",
  "views/registry.js": "226c0c0b3b",
- "views/review/actions.js": "c13db23784",
+ "views/review/actions.js": "c36e1d88a8",
  "views/review/common.js": "1ff9ccc867",
  "views/review/duplicatefiles.js": "be0a21096a",
  "views/review/duplicatescenes.js": "2587616e05",
@@ -40,6 +40,6 @@
  "views/review/upstreamlogic.js": "09960dc906",
  "views/review/upstreamscene.js": "daf3599503",
  "views/review/upstreamui.js": "d00feb8bfb",
- "views/review.js": "c108cc5833",
+ "views/review.js": "f7970e02c6",
  "views/settings.js": "8905ff3930"
 }
