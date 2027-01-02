@@ -47,3 +47,10 @@ test('rejects junk', () => {
   assert.equal(r.rec, null);
   assert.equal(r.sort, 'confidence');
 });
+
+test('activity keeps its section (fingerprint jobs filter) and other tabs drop it', () => {
+  const r = parseRoute('?tab=activity&section=fingerprints');
+  assert.equal(r.section, 'fingerprints');
+  assert.equal(buildSearch(r), '?tab=activity&section=fingerprints');
+  assert.equal(parseRoute('?tab=review&section=fingerprints').section, null);
+});

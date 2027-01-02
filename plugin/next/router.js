@@ -42,7 +42,7 @@ export function parseRoute(search = '') {
   if (route.tab !== 'review') {
     route.type = null; route.rec = null; route.q = ''; route.status = DEFAULT_STATUS; route.sort = DEFAULT_SORT;
   }
-  if (route.tab !== 'library' && route.tab !== 'settings') route.section = null;
+  if (!['library', 'settings', 'activity'].includes(route.tab)) route.section = null;
   return route;
 }
 
@@ -59,7 +59,7 @@ export function buildSearch(route, baseSearch = '') {
     if (route.q) params.set('q', route.q);
     if (route.sort && route.sort !== DEFAULT_SORT) params.set('sort', route.sort);
   }
-  if ((route.tab === 'library' || route.tab === 'settings') && route.section) params.set('section', route.section);
+  if (['library', 'settings', 'activity'].includes(route.tab) && route.section) params.set('section', route.section);
   const text = params.toString();
   return text ? `?${text}` : '';
 }

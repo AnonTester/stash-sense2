@@ -1,5 +1,9 @@
 ## 2027-01-01
 
+### 0.48.0 (plugin)
+- Feature (new layout): on Library, the scene fingerprint figures are now buttons. Scenes analysed starts analysis of the unanalysed
+  scenes, Need refresh refreshes the outdated ones, and Errors opens Activity filtered to the fingerprint jobs.
+
 ### 0.47.0 (plugin)
 - Feature (new layout): Review's Select mode now also has Accept, next to Dismiss, for Stash-box tagger matches and the four upstream
   change types. Upstream items are applied with the same defaults as Bulk accept. Merging and deleting stay one at a time.

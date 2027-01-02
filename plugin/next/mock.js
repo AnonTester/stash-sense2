@@ -148,6 +148,7 @@ export function createMock() {
       { person_id: 0, frame_count: 22, best_match: { name: NAMES[0], confidence: 0.83, stashdb_id: 'mock-0', endpoint: 'stashdb.org', top_timestamps_sec: [65, 190, 420] }, all_matches: [
         { name: NAMES[0], confidence: 0.83, stashdb_id: 'mock-0', endpoint: 'stashdb.org', top_timestamps_sec: [65, 190, 420] }, { name: NAMES[1], confidence: 0.61, stashdb_id: 'mock-1', endpoint: 'stashdb.org', top_timestamps_sec: [90] }] },
       { person_id: 1, frame_count: 6, best_match: null, all_matches: [] }], errors: [], used_cache: false };
+    if (path === '/recommendations/fingerprints/status') return { total_fingerprints: 1480, complete_fingerprints: 1412, pending_fingerprints: 0, error_fingerprints: 7, current_db_version: '2026.12.28', current_version_count: 1300, needs_refresh_count: 180, outdated_count: 172, total_scenes: 1500 };
     if (path === '/queue/status') return { queued: jobs.filter((j) => j.status === 'queued').length, running: jobs.filter((j) => j.status === 'running').length, running_jobs: jobs.filter((j) => j.status === 'running') };
     if (path === '/queue/types') return { types: JOB_TYPES };
     if (path === '/queue/schedules') return { schedules: JOB_TYPES.map((t) => ({ type: t.type_id, enabled: schedules[t.type_id] ? 1 : 0, interval_hours: t.default_interval_hours, priority: 50, last_run_at: null, next_run_at: schedules[t.type_id] ? '2027-01-08 04:00:00' : null })) };

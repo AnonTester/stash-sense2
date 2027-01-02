@@ -1,8 +1,9 @@
 // Library: what the recognition engine knows and runs on: database, fingerprints, models, local performers.
-import { html, useState, useEffect } from '../vendor/index.js';
+import { html, useState, useEffect, useRef } from '../vendor/index.js';
 import { useAppContext } from '../app.js';
 import { useApi } from '../ui/hooks.js';
-import { get, post, invalidate } from '../api.js';
+import { queueTypes, activeTypes } from '../jobs.js';
+import { get, post, invalidate, qs } from '../api.js';
 import { Button, Card, Badge, Stat, ProgressBar, Skeleton, ErrorState } from '../ui/kit.js';
 import { toast, toastError, confirm } from '../ui/overlay.js';
 import { bytes } from '../format.js';
@@ -49,12 +50,37 @@ function DatabaseCard() {
 function FingerprintCard() {
   const { navigate } = useAppContext();
   const res = useApi('/recommendations/fingerprints/status', { ttl: 20000 });
+  const queue = useApi('/queue/status', { ttl: 3000, poll: 4000 });
+  const queued = useApi(`/queue${qs({ status: 'queued', limit: 100 })}`, { ttl: 0, poll: 4000 });
+  const [started, setStarted] = useState(() => new Set()); // queued from here, before the queue status has caught up
   const f = res.data;
+  const active = activeTypes(queue.data, queued.data);
+  const isActive = (t) => active.has(t) || started.has(t);
+  const wasActive = useRef(false);
+  const anyActive = isActive('fingerprint_generation') || isActive('fingerprint_refresh_outdated');
+  // Counts change while the job runs; re-read them when it finishes.
+  useEffect(() => { if (wasActive.current && !anyActive) { invalidate('/recommendations/fingerprints'); res.reload(); } wasActive.current = anyActive; }, [anyActive]);
+
+  const run = async (type, what) => {
+    const out = await queueTypes([type]);
+    if (out.failed.length) { toastError(out.failed[0].error, 'Could not start: '); return; }
+    setStarted((s) => new Set(s).add(type)); setTimeout(() => setStarted((s) => { const n = new Set(s); n.delete(type); return n; }), 6000);
+    queue.reload(); queued.reload();
+    toast({ tone: 'ok', message: out.already.length ? `${what} is already queued or running` : `${what} queued` });
+  };
+  const num = (n) => Number(n || 0).toLocaleString();
+  const missing = f ? Math.max(0, (f.total_scenes || 0) - (f.complete_fingerprints || 0)) : 0;
+  const stale = f ? (f.outdated_count != null ? f.outdated_count : (f.needs_refresh_count || 0)) : 0;
+  const errors = f ? Number(f.error_fingerprints || 0) : 0;
+  const genBusy = isActive('fingerprint_generation'); const refBusy = isActive('fingerprint_refresh_outdated');
   return html`<${Card}><div class="ss2-card-head"><h3 class="ss2-card-title">Scene fingerprints</h3><${Button} size="sm" variant="ghost" onClick=${() => navigate({ tab: 'activity' })}>Run from Activity<//></div>
     ${res.loading && !f ? html`<${Skeleton} h=${60} />` : res.error && !f ? html`<${ErrorState} error=${res.error} onRetry=${res.reload} />` : html`
-      <div class="ss2-stats"><${Stat} label="Scenes analysed" value=${`${Number(f.complete_fingerprints).toLocaleString()} / ${Number(f.total_scenes).toLocaleString()}`} />
-        <${Stat} label="Need refresh" value=${Number(f.needs_refresh_count || 0).toLocaleString()} tone=${f.needs_refresh_count ? 'warn' : undefined} hint="Analysed with an older database" />
-        <${Stat} label="Errors" value=${Number(f.error_fingerprints || 0).toLocaleString()} tone=${f.error_fingerprints ? 'danger' : undefined} /></div>
+      <div class="ss2-stats"><${Stat} label="Scenes analysed" value=${`${num(f.complete_fingerprints)} / ${num(f.total_scenes)}`}
+          hint=${genBusy ? 'Analysing…' : missing ? `Analyse the ${num(missing)} remaining` : undefined} onClick=${missing && !genBusy ? () => run('fingerprint_generation', 'Analysis of new scenes') : undefined} />
+        <${Stat} label="Need refresh" value=${num(f.needs_refresh_count)} tone=${f.needs_refresh_count ? 'warn' : undefined}
+          hint=${refBusy ? 'Refreshing…' : stale ? 'Refresh those analysed with an older database' : 'Analysed with an older database'} onClick=${stale && !refBusy ? () => run('fingerprint_refresh_outdated', 'Refresh of outdated scenes') : undefined} />
+        <${Stat} label="Errors" value=${num(errors)} tone=${errors ? 'danger' : undefined}
+          hint=${errors ? 'See the fingerprint jobs' : undefined} onClick=${errors ? () => navigate({ tab: 'activity', section: 'fingerprints' }) : undefined} /></div>
       <div style="margin-top:12px"><${ProgressBar} value=${f.complete_fingerprints} max=${f.total_scenes || 1} tone="ok" /></div>`}<//>`;
 }
 

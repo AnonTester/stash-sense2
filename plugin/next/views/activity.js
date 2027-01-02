@@ -1,6 +1,7 @@
 // Activity: start analyses, see what is running or waiting, history, and schedules, all in one place.
 import { html, useState, useMemo } from '../vendor/index.js';
 import { useApi, useAction } from '../ui/hooks.js';
+import { useAppContext } from '../app.js';
 import { post, put, del, invalidate, qs } from '../api.js';
 import { Icon } from '../ui/icons.js';
 import { Button, Badge, Card, Section, ProgressBar, Switch, Empty, ErrorState, Skeleton, Segmented } from '../ui/kit.js';
@@ -58,7 +59,12 @@ function JobRow({ job, types, onStop, onCancel, onRetry }) {
 
 const HISTORY_PAGE = 15;
 
+const FINGERPRINT_JOBS = ['fingerprint_generation', 'fingerprint_refresh_outdated'];
+
 export function Activity() {
+  const { route, navigate } = useAppContext();
+  const onlyFingerprints = route.section === 'fingerprints';
+  const fpStatus = useApi(onlyFingerprints ? '/recommendations/fingerprints/status' : null, { ttl: 20000 });
   const status = useApi('/queue/status', { ttl: 0, poll: 3000 });
   const jobsRes = useApi(`/queue${qs({ limit: 1000 })}`, { ttl: 0, poll: 5000 });
   const typesRes = useApi('/queue/types', { ttl: 300000 });
@@ -66,7 +72,8 @@ export function Activity() {
   const [tab, setTab] = useState('jobs');
   const types = (typesRes.data && typesRes.data.types) || [];
   const schedules = useMemo(() => Object.fromEntries(((schedRes.data && schedRes.data.schedules) || []).map((s) => [s.type, s])), [schedRes.data]);
-  const jobs = (jobsRes.data && jobsRes.data.jobs) || [];
+  const allJobs = (jobsRes.data && jobsRes.data.jobs) || [];
+  const jobs = onlyFingerprints ? allJobs.filter((j) => FINGERPRINT_JOBS.includes(j.type)) : allJobs;
   const running = jobs.filter((j) => j.status === 'running');
   const queued = jobs.filter((j) => j.status === 'queued');
   const history = jobs.filter((j) => j.status !== 'running' && j.status !== 'queued');
@@ -119,6 +126,9 @@ export function Activity() {
         ${types.map((t) => html`<${TypeCard} key=${t.type_id} t=${t} schedule=${schedules[t.type_id]} active=${isActive(t.type_id)} onRun=${run} onSchedule=${saveSchedule} />`)}
       </div>`
     : html`<div class="ss2-stack">
+        ${onlyFingerprints ? html`<div class="ss2-note"><div class="ss2-row-wrap"><${Icon} name="activity" size=${18} /><strong class="ss2-grow">Fingerprint jobs only${fpStatus.data && fpStatus.data.error_fingerprints ? ` \u00b7 ${plural(fpStatus.data.error_fingerprints, 'scene')} could not be analysed` : ''}</strong>
+            <${Button} size="sm" variant="ghost" onClick=${() => navigate({ section: null })}>Show all jobs<//></div>
+          <p class="ss2-muted ss2-small" style="margin:6px 0 0">Each run below shows how far it got and why it failed, if it did. Scenes that fail to analyse are tried again by a new run. The per-scene reason is in the sidecar log; turn on debug logging under Settings \u203a System to keep it as a downloadable file.</p></div>` : null}
         <${Section} title="Running and waiting">
           ${!running.length && !queued.length ? html`<${Empty} icon="check" title="All quiet">Start an analysis from “Run and schedule”.<//>`
             : html`<div class="ss2-joblist">${[...running, ...queued].map((j) => html`<${JobRow} key=${j.id} job=${j} types=${types} onStop=${stop} onCancel=${cancel} onRetry=${retry} />`)}</div>`}
